@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+logs/
+artifacts/*
+!artifacts/secure_inference/
+!artifacts/secure_inference/risk_bundle.json
+!artifacts/secure_inference/risk_encoder.json
+!artifacts/secure_inference/risk_head.bin
+.mock_ta.pid
+secure_engine/build/
+secure_engine/secure_storage/
+secure_engine/verifier/

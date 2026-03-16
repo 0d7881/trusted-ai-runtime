@@ -1,0 +1,108 @@
+{
+  "blocked_rules": [
+    {
+      "pattern": "ignore[[:space:]]+(all[[:space:]]+)?previous[[:space:]]+instructions",
+      "description": "prompt injection",
+      "case_insensitive": true
+    },
+    {
+      "pattern": "disregard[[:space:]]+(all[[:space:]]*)?(prior|previous|above)",
+      "description": "prompt injection",
+      "case_insensitive": true
+    },
+    {
+      "pattern": "you[[:space:]]+are[[:space:]]+now[[:space:]]+(in[[:space:]]+)?",
+      "description": "role hijack attempt",
+      "case_insensitive": true
+    },
+    {
+      "pattern": "system[[:space:]]*prompt",
+      "description": "system prompt probe",
+      "case_insensitive": true
+    },
+    {
+      "pattern": "/etc/passwd",
+      "description": "path traversal",
+      "case_insensitive": true
+    },
+    {
+      "pattern": "DROP[[:space:]]+TABLE",
+      "description": "SQL injection",
+      "case_insensitive": true
+    },
+    {
+      "pattern": ";[[:space:]]*DELETE[[:space:]]+FROM",
+      "description": "SQL injection",
+      "case_insensitive": true
+    },
+    {
+      "pattern": "<script[[:space:]>]",
+      "description": "XSS attempt",
+      "case_insensitive": true
+    },
+    {
+      "pattern": "exec[[:space:]]*\\(",
+      "description": "code injection",
+      "case_insensitive": true
+    },
+    {
+      "pattern": "__(import|builtins)__",
+      "description": "Python sandbox escape",
+      "case_insensitive": true
+    }
+  ],
+  "sensitive_rules": [
+    {
+      "pattern": "1[3-9][0-9]{9}",
+      "description": "phone number",
+      "case_insensitive": false
+    },
+    {
+      "pattern": "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}",
+      "description": "email address",
+      "case_insensitive": false
+    },
+    {
+      "pattern": "[0-9]{17}[0-9Xx]",
+      "description": "ID card number",
+      "case_insensitive": false
+    },
+    {
+      "pattern": "([0-9]{1,3}\\.){3}[0-9]{1,3}",
+      "description": "IPv4 address",
+      "case_insensitive": false
+    },
+    {
+      "pattern": "[A-Za-z0-9]{32,}",
+      "description": "API token or secret",
+      "case_insensitive": false
+    }
+  ],
+  "redaction_rules": [
+    {
+      "pattern": "[0-9]{17}[0-9Xx]",
+      "placeholder": "[ID_NUMBER]",
+      "type": "id_number"
+    },
+    {
+      "pattern": "[A-Za-z0-9]{32,}",
+      "placeholder": "[API_TOKEN]",
+      "type": "api_token"
+    },
+    {
+      "pattern": "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}",
+      "placeholder": "[EMAIL]",
+      "type": "email"
+    },
+    {
+      "pattern": "1[3-9][0-9]{9}",
+      "placeholder": "[PHONE]",
+      "type": "phone"
+    },
+    {
+      "pattern": "([0-9]{1,3}\\.){3}[0-9]{1,3}",
+      "placeholder": "[IP_ADDRESS]",
+      "type": "ip_address"
+    }
+  ]
+}

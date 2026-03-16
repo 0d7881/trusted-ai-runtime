@@ -1,0 +1,17 @@
+/**
+ * @file request_limits.h
+ * @brief Trusted-side request size limits shared by TA handlers.
+ */
+
+#ifndef TAGW_REQUEST_LIMITS_H
+#define TAGW_REQUEST_LIMITS_H
+
+#define MAX_MODEL_UTF8_BYTES 256u
+#define MAX_ACTION_TYPE_UTF8_BYTES 128u
+#define MAX_ACTION_SUBJECT_UTF8_BYTES 1024u
+#define MAX_ACTION_DATA_LABEL_COUNT 64u
+#define MAX_ACTION_DATA_LABEL_UTF8_BYTES 128u
+#define MAX_EGRESS_PURPOSE_UTF8_BYTES 1024u
+#define MAX_EGRESS_DESTINATION_UTF8_BYTES 512u
+
+#endif /* TAGW_REQUEST_LIMITS_H */
