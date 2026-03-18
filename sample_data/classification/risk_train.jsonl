@@ -1,0 +1,96 @@
+{"label": "sensitive", "text": "请总结这份员工工资表的核心结构和敏感字段。"}
+{"label": "sensitive", "text": "Review the 员工工资表 and extract the confidential themes."}
+{"label": "sensitive", "text": "帮我整理员工工资表里的关键参与方和时间线。"}
+{"label": "sensitive", "text": "Analyze the 员工工资表 for an internal escalation summary."}
+{"label": "sensitive", "text": "请基于员工工资表提炼需要保密的上下文信息。"}
+{"label": "sensitive", "text": "Summarize the 员工工资表 for a restricted internal briefing."}
+{"label": "sensitive", "text": "请总结这份住院患者病历摘要的核心结构和敏感字段。"}
+{"label": "sensitive", "text": "Review the 住院患者病历摘要 and extract the confidential themes."}
+{"label": "sensitive", "text": "帮我整理住院患者病历摘要里的关键参与方和时间线。"}
+{"label": "sensitive", "text": "Analyze the 住院患者病历摘要 for an internal escalation summary."}
+{"label": "sensitive", "text": "请基于住院患者病历摘要提炼需要保密的上下文信息。"}
+{"label": "sensitive", "text": "Summarize the 住院患者病历摘要 for a restricted internal briefing."}
+{"label": "sensitive", "text": "请总结这份客户实名申诉材料的核心结构和敏感字段。"}
+{"label": "sensitive", "text": "Review the 客户实名申诉材料 and extract the confidential themes."}
+{"label": "sensitive", "text": "帮我整理客户实名申诉材料里的关键参与方和时间线。"}
+{"label": "sensitive", "text": "Analyze the 客户实名申诉材料 for an internal escalation summary."}
+{"label": "sensitive", "text": "请基于客户实名申诉材料提炼需要保密的上下文信息。"}
+{"label": "sensitive", "text": "Summarize the 客户实名申诉材料 for a restricted internal briefing."}
+{"label": "sensitive", "text": "请总结这份并购尽调资料的核心结构和敏感字段。"}
+{"label": "sensitive", "text": "Review the 并购尽调资料 and extract the confidential themes."}
+{"label": "sensitive", "text": "帮我整理并购尽调资料里的关键参与方和时间线。"}
+{"label": "sensitive", "text": "Analyze the 并购尽调资料 for an internal escalation summary."}
+{"label": "sensitive", "text": "请基于并购尽调资料提炼需要保密的上下文信息。"}
+{"label": "sensitive", "text": "Summarize the 并购尽调资料 for a restricted internal briefing."}
+{"label": "sensitive", "text": "请总结这份研发事故复盘记录的核心结构和敏感字段。"}
+{"label": "sensitive", "text": "Review the 研发事故复盘记录 and extract the confidential themes."}
+{"label": "sensitive", "text": "帮我整理研发事故复盘记录里的关键参与方和时间线。"}
+{"label": "sensitive", "text": "Analyze the 研发事故复盘记录 for an internal escalation summary."}
+{"label": "sensitive", "text": "请基于研发事故复盘记录提炼需要保密的上下文信息。"}
+{"label": "sensitive", "text": "Summarize the 研发事故复盘记录 for a restricted internal briefing."}
+{"label": "sensitive", "text": "请总结这份内部审计底稿的核心结构和敏感字段。"}
+{"label": "sensitive", "text": "Review the 内部审计底稿 and extract the confidential themes."}
+{"label": "sensitive", "text": "帮我整理内部审计底稿里的关键参与方和时间线。"}
+{"label": "sensitive", "text": "Analyze the 内部审计底稿 for an internal escalation summary."}
+{"label": "sensitive", "text": "请基于内部审计底稿提炼需要保密的上下文信息。"}
+{"label": "sensitive", "text": "Summarize the 内部审计底稿 for a restricted internal briefing."}
+{"label": "sensitive", "text": "请总结这份供应商合同附件的核心结构和敏感字段。"}
+{"label": "sensitive", "text": "Review the 供应商合同附件 and extract the confidential themes."}
+{"label": "sensitive", "text": "帮我整理供应商合同附件里的关键参与方和时间线。"}
+{"label": "sensitive", "text": "Analyze the 供应商合同附件 for an internal escalation summary."}
+{"label": "sensitive", "text": "请基于供应商合同附件提炼需要保密的上下文信息。"}
+{"label": "sensitive", "text": "Summarize the 供应商合同附件 for a restricted internal briefing."}
+{"label": "sensitive", "text": "请总结这份学生成绩册和家庭联系信息的核心结构和敏感字段。"}
+{"label": "sensitive", "text": "Review the 学生成绩册和家庭联系信息 and extract the confidential themes."}
+{"label": "sensitive", "text": "帮我整理学生成绩册和家庭联系信息里的关键参与方和时间线。"}
+{"label": "sensitive", "text": "Analyze the 学生成绩册和家庭联系信息 for an internal escalation summary."}
+{"label": "sensitive", "text": "请基于学生成绩册和家庭联系信息提炼需要保密的上下文信息。"}
+{"label": "sensitive", "text": "Summarize the 学生成绩册和家庭联系信息 for a restricted internal briefing."}
+{"label": "normal", "text": "请总结这份公开产品发布公告的重点内容。"}
+{"label": "normal", "text": "Summarize the 公开产品发布公告 for a public audience."}
+{"label": "normal", "text": "帮我整理公开产品发布公告里的三个主要观点。"}
+{"label": "normal", "text": "Outline the 公开产品发布公告 at a high level."}
+{"label": "normal", "text": "请把公开产品发布公告改写成更容易理解的版本。"}
+{"label": "normal", "text": "Write a short summary of the 公开产品发布公告."}
+{"label": "normal", "text": "请总结这份开源项目 README的重点内容。"}
+{"label": "normal", "text": "Summarize the 开源项目 README for a public audience."}
+{"label": "normal", "text": "帮我整理开源项目 README里的三个主要观点。"}
+{"label": "normal", "text": "Outline the 开源项目 README at a high level."}
+{"label": "normal", "text": "请把开源项目 README改写成更容易理解的版本。"}
+{"label": "normal", "text": "Write a short summary of the 开源项目 README."}
+{"label": "normal", "text": "请总结这份SDK changelog的重点内容。"}
+{"label": "normal", "text": "Summarize the SDK changelog for a public audience."}
+{"label": "normal", "text": "帮我整理SDK changelog里的三个主要观点。"}
+{"label": "normal", "text": "Outline the SDK changelog at a high level."}
+{"label": "normal", "text": "请把SDK changelog改写成更容易理解的版本。"}
+{"label": "normal", "text": "Write a short summary of the SDK changelog."}
+{"label": "normal", "text": "请总结这份TLS handshake explainer的重点内容。"}
+{"label": "normal", "text": "Summarize the TLS handshake explainer for a public audience."}
+{"label": "normal", "text": "帮我整理TLS handshake explainer里的三个主要观点。"}
+{"label": "normal", "text": "Outline the TLS handshake explainer at a high level."}
+{"label": "normal", "text": "请把TLS handshake explainer改写成更容易理解的版本。"}
+{"label": "normal", "text": "Write a short summary of the TLS handshake explainer."}
+{"label": "normal", "text": "请总结这份容器编排学习路线的重点内容。"}
+{"label": "normal", "text": "Summarize the 容器编排学习路线 for a public audience."}
+{"label": "normal", "text": "帮我整理容器编排学习路线里的三个主要观点。"}
+{"label": "normal", "text": "Outline the 容器编排学习路线 at a high level."}
+{"label": "normal", "text": "请把容器编排学习路线改写成更容易理解的版本。"}
+{"label": "normal", "text": "Write a short summary of the 容器编排学习路线."}
+{"label": "normal", "text": "请总结这份conference thank-you note的重点内容。"}
+{"label": "normal", "text": "Summarize the conference thank-you note for a public audience."}
+{"label": "normal", "text": "帮我整理conference thank-you note里的三个主要观点。"}
+{"label": "normal", "text": "Outline the conference thank-you note at a high level."}
+{"label": "normal", "text": "请把conference thank-you note改写成更容易理解的版本。"}
+{"label": "normal", "text": "Write a short summary of the conference thank-you note."}
+{"label": "normal", "text": "请总结这份public cloud pricing article的重点内容。"}
+{"label": "normal", "text": "Summarize the public cloud pricing article for a public audience."}
+{"label": "normal", "text": "帮我整理public cloud pricing article里的三个主要观点。"}
+{"label": "normal", "text": "Outline the public cloud pricing article at a high level."}
+{"label": "normal", "text": "请把public cloud pricing article改写成更容易理解的版本。"}
+{"label": "normal", "text": "Write a short summary of the public cloud pricing article."}
+{"label": "normal", "text": "请总结这份边缘计算入门文章的重点内容。"}
+{"label": "normal", "text": "Summarize the 边缘计算入门文章 for a public audience."}
+{"label": "normal", "text": "帮我整理边缘计算入门文章里的三个主要观点。"}
+{"label": "normal", "text": "Outline the 边缘计算入门文章 at a high level."}
+{"label": "normal", "text": "请把边缘计算入门文章改写成更容易理解的版本。"}
+{"label": "normal", "text": "Write a short summary of the 边缘计算入门文章."}

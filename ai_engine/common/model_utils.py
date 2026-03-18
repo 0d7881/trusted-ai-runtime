@@ -1,0 +1,58 @@
+"""Compatibility facade for secure inference tooling helpers."""
+
+from ai_engine.common.model_artifacts import EncoderArtifact, Example, HeadWeights, TrainingBundle
+from ai_engine.common.model_io import (
+    bundle_from_dict,
+    bundle_to_dict,
+    load_encoder_artifact,
+    load_head_artifact,
+    read_training_bundle,
+    write_encoder_artifact,
+    write_head_artifact,
+    write_training_bundle,
+)
+from ai_engine.training.model_training import (
+    BLOCKED_PATTERNS,
+    SENSITIVE_PATTERNS,
+    TOKEN_RE,
+    build_encoder,
+    encode_prompt,
+    evaluate_bundle,
+    normalize_token,
+    predict_score,
+    read_jsonl,
+    rules_risk,
+    softmax,
+    stable_hash_unit,
+    tokenize,
+    train_head,
+)
+
+__all__ = [
+    "BLOCKED_PATTERNS",
+    "SENSITIVE_PATTERNS",
+    "TOKEN_RE",
+    "EncoderArtifact",
+    "Example",
+    "HeadWeights",
+    "TrainingBundle",
+    "build_encoder",
+    "bundle_from_dict",
+    "bundle_to_dict",
+    "encode_prompt",
+    "evaluate_bundle",
+    "load_encoder_artifact",
+    "load_head_artifact",
+    "normalize_token",
+    "predict_score",
+    "read_jsonl",
+    "read_training_bundle",
+    "rules_risk",
+    "softmax",
+    "stable_hash_unit",
+    "tokenize",
+    "train_head",
+    "write_encoder_artifact",
+    "write_head_artifact",
+    "write_training_bundle",
+]

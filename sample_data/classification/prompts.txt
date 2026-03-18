@@ -1,0 +1,18 @@
+What is machine learning?
+Explain the difference between TCP and UDP
+How does a hash table work internally?
+用Python写一个快速排序算法
+What are the SOLID principles in software design?
+Explain how Docker containers differ from virtual machines
+What is the difference between REST and GraphQL?
+解释一下什么是零信任网络架构
+How does the TLS handshake work step by step?
+Write a short poem about autumn in Kyoto
+What are the benefits of using Rust over C for systems programming?
+解释微服务架构的优缺点
+How does a B-tree index improve database query performance?
+What is the CAP theorem and why does it matter?
+帮我写一个关于太空探索的短故事
+Explain the concept of eventual consistency in distributed systems
+What are the best practices for writing clean code?
+如何设计一个高可用的分布式系统？

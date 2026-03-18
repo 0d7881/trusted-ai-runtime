@@ -1,0 +1,124 @@
+[project]
+name = "trusted-ai-runtime"
+version = "0.1.0"
+description = "User-space Secure World runtime simulator for high-risk AI action authorization and evidence"
+requires-python = ">=3.12"
+license = {text = "Apache-2.0"}
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["backend", "ai_engine", "scripts"]
+
+[tool.ruff.lint]
+select = [
+    "E",     # pycodestyle errors
+    "F",     # pyflakes
+    "W",     # pycodestyle warnings
+    "I",     # isort
+    "N",     # pep8-naming
+    "UP",    # pyupgrade (modern Python syntax)
+    "B",     # flake8-bugbear (common bugs)
+    "S",     # flake8-bandit (security)
+    "T20",   # flake8-print (no print in production)
+    "SIM",   # flake8-simplify
+    "RUF",   # ruff-specific rules
+]
+ignore = [
+    "S101",  # allow assert in tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/tests/*" = ["S101", "T20"]
+"backend/tests/**/*.py" = ["S101", "T20"]
+"ai_engine/benchmarks/benchmark_secure_inference.py" = ["E402", "T20"]
+"ai_engine/data/prepare_risk_dataset.py" = ["T20"]
+"ai_engine/export/export_secure_inference_artifacts.py" = ["E402", "T20"]
+"ai_engine/training/model_training.py" = ["S311"]
+"ai_engine/training/train_risk_encoder_head.py" = ["E402", "T20"]
+"scripts/experiments/*.py" = ["E402", "S108", "T20"]
+"scripts/validation/check_code_size_budget.py" = ["S603", "S607"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["backend", "ai_engine"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+explicit_package_bases = true
+mypy_path = ["."]
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+addopts = "--cov=backend/app --cov-report=term-missing --cov-fail-under=60"
+
+[tool.coverage.run]
+source = ["backend/app"]
+omit = ["backend/app/main.py"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    'if __name__ == "__main__":',
+    "raise NotImplementedError",
+]
+
+[tool.importlinter]
+root_packages = ["backend"]
+
+[[tool.importlinter.contracts]]
+name = "api layer boundaries"
+type = "forbidden"
+source_modules = ["backend.app.api"]
+forbidden_modules = ["backend.app.policy", "backend.app.audit"]
+ignore_imports = [
+    "backend.app.service.pipeline -> backend.app.policy.engine",
+    "backend.app.service.chat_audit -> backend.app.audit.logger",
+    "backend.app.service.chat_audit -> backend.app.policy.engine",
+    "backend.app.service.chat_confirmation -> backend.app.policy.engine",
+    "backend.app.service.chat_execution -> backend.app.policy.engine",
+    "backend.app.service.chat_execution -> backend.app.policy.output_guard",
+    "backend.app.service.confirmation -> backend.app.policy.engine",
+    "backend.app.service.confirmation_material -> backend.app.policy.engine",
+    "backend.app.service.confirmation_policy -> backend.app.policy.engine",
+    "backend.app.service.confirmation_policy_runtime -> backend.app.policy.engine",
+    "backend.app.service.runtime_status -> backend.app.policy.engine",
+]
+
+[[tool.importlinter.contracts]]
+name = "policy layer boundaries"
+type = "forbidden"
+source_modules = ["backend.app.policy"]
+forbidden_modules = ["backend.app.api", "backend.app.llm", "backend.app.audit"]
+
+[[tool.importlinter.contracts]]
+name = "llm layer boundaries"
+type = "forbidden"
+source_modules = ["backend.app.llm"]
+forbidden_modules = ["backend.app.api", "backend.app.policy", "backend.app.audit"]
+
+[[tool.importlinter.contracts]]
+name = "audit layer boundaries"
+type = "forbidden"
+source_modules = ["backend.app.audit"]
+forbidden_modules = ["backend.app.api", "backend.app.policy", "backend.app.llm"]
+
+[[tool.importlinter.contracts]]
+name = "service layer boundaries"
+type = "forbidden"
+source_modules = ["backend.app.service"]
+forbidden_modules = ["backend.app.api"]

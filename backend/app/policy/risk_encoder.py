@@ -9,12 +9,25 @@ from functools import lru_cache
 from pathlib import Path
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9_]+|[\u4e00-\u9fff]")
+_BIGRAM_SEPARATOR = "__"
 
 
 def _normalize_token(token: str) -> str:
     if token.isascii():
         return token.lower()
     return token
+
+
+def _with_bigrams(tokens: list[str]) -> list[str]:
+    if len(tokens) < 2:
+        return list(tokens)
+
+    combined = list(tokens)
+    for index in range(len(tokens) - 1):
+        pair = f"{tokens[index]}{_BIGRAM_SEPARATOR}{tokens[index + 1]}"
+        if len(pair) < 64:
+            combined.append(pair)
+    return combined
 
 
 @dataclass(frozen=True)
@@ -35,8 +48,9 @@ class RiskEncoder:
             return tuple(features)
 
         used = tokens[: self.max_tokens]
-        scale = 1.0 / len(used)
-        for token in used:
+        encoded_tokens = _with_bigrams(used)
+        scale = 1.0 / len(encoded_tokens)
+        for token in encoded_tokens:
             embedding = self.vocab.get(token, self.unknown_embedding)
             for index, value in enumerate(embedding):
                 features[index] += value * scale

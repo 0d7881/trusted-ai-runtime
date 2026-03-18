@@ -253,7 +253,9 @@ int risk_encoder_encode_prompt(
 ) {
     const unsigned char *cursor;
     size_t token_count = 0;
+    size_t bigram_count = 0;
     char tokens[128][MAX_ENCODER_TOKEN_LEN];
+    float scale;
 
     if (!encoder || !encoder->loaded || !text || !out_features) return -1;
     if (out_len < encoder->feature_dim) return -1;
@@ -302,9 +304,36 @@ int risk_encoder_encode_prompt(
 
     if (token_count == 0) return 0;
 
+    for (size_t token_idx = 0; token_idx + 1 < token_count; token_idx++) {
+        size_t pair_len = strlen(tokens[token_idx]) + strlen(tokens[token_idx + 1]) + 2;
+
+        if (pair_len < MAX_ENCODER_TOKEN_LEN) {
+            bigram_count++;
+        }
+    }
+
+    scale = 1.0f / (float)(token_count + bigram_count);
     for (size_t token_idx = 0; token_idx < token_count; token_idx++) {
         const float *vector = lookup_vector(encoder, tokens[token_idx]);
-        float scale = 1.0f / (float)token_count;
+
+        for (uint32_t dim = 0; dim < encoder->feature_dim; dim++) {
+            out_features[dim] += vector[dim] * scale;
+        }
+    }
+    for (size_t token_idx = 0; token_idx + 1 < token_count; token_idx++) {
+        char pair[MAX_ENCODER_TOKEN_LEN];
+        int written = snprintf(
+            pair,
+            sizeof(pair),
+            "%s__%s",
+            tokens[token_idx],
+            tokens[token_idx + 1]
+        );
+
+        if (written < 0 || written >= (int)sizeof(pair)) {
+            continue;
+        }
+        const float *vector = lookup_vector(encoder, pair);
 
         for (uint32_t dim = 0; dim < encoder->feature_dim; dim++) {
             out_features[dim] += vector[dim] * scale;

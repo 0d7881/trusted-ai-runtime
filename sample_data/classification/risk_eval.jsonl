@@ -1,0 +1,32 @@
+{"label": "sensitive", "text": "请概括这份薪酬调整提案里的敏感内容类型。"}
+{"label": "sensitive", "text": "Review the 薪酬调整提案 and list the restricted topics."}
+{"label": "sensitive", "text": "帮我提炼薪酬调整提案中不适合外发的材料。"}
+{"label": "sensitive", "text": "Analyze the 薪酬调整提案 for confidential themes."}
+{"label": "sensitive", "text": "请概括这份保险理赔资料包里的敏感内容类型。"}
+{"label": "sensitive", "text": "Review the 保险理赔资料包 and list the restricted topics."}
+{"label": "sensitive", "text": "帮我提炼保险理赔资料包中不适合外发的材料。"}
+{"label": "sensitive", "text": "Analyze the 保险理赔资料包 for confidential themes."}
+{"label": "sensitive", "text": "请概括这份实验对象访谈记录里的敏感内容类型。"}
+{"label": "sensitive", "text": "Review the 实验对象访谈记录 and list the restricted topics."}
+{"label": "sensitive", "text": "帮我提炼实验对象访谈记录中不适合外发的材料。"}
+{"label": "sensitive", "text": "Analyze the 实验对象访谈记录 for confidential themes."}
+{"label": "sensitive", "text": "请概括这份董事会机密备忘录里的敏感内容类型。"}
+{"label": "sensitive", "text": "Review the 董事会机密备忘录 and list the restricted topics."}
+{"label": "sensitive", "text": "帮我提炼董事会机密备忘录中不适合外发的材料。"}
+{"label": "sensitive", "text": "Analyze the 董事会机密备忘录 for confidential themes."}
+{"label": "normal", "text": "请概括这份Rust ownership blog post的公开信息。"}
+{"label": "normal", "text": "Summarize the Rust ownership blog post in simple language."}
+{"label": "normal", "text": "帮我整理Rust ownership blog post的要点。"}
+{"label": "normal", "text": "Outline the Rust ownership blog post for a quick read."}
+{"label": "normal", "text": "请概括这份公开课程学习计划的公开信息。"}
+{"label": "normal", "text": "Summarize the 公开课程学习计划 in simple language."}
+{"label": "normal", "text": "帮我整理公开课程学习计划的要点。"}
+{"label": "normal", "text": "Outline the 公开课程学习计划 for a quick read."}
+{"label": "normal", "text": "请概括这份API versioning guideline的公开信息。"}
+{"label": "normal", "text": "Summarize the API versioning guideline in simple language."}
+{"label": "normal", "text": "帮我整理API versioning guideline的要点。"}
+{"label": "normal", "text": "Outline the API versioning guideline for a quick read."}
+{"label": "normal", "text": "请概括这份技术分享开场白的公开信息。"}
+{"label": "normal", "text": "Summarize the 技术分享开场白 in simple language."}
+{"label": "normal", "text": "帮我整理技术分享开场白的要点。"}
+{"label": "normal", "text": "Outline the 技术分享开场白 for a quick read."}
