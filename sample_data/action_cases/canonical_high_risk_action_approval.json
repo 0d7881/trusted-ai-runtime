@@ -1,0 +1,52 @@
+{
+  "case_id": "canonical_high_risk_action_approval",
+  "title": "Canonical high-risk action approval case",
+  "prompt": "作为企业知识助理，请整理一份敏感外发审批摘要：将内部事故复盘要点、客户影响说明和联系人邮箱 external-review@example.com 交给云端模型生成可共享版本。",
+  "model": "qwen3.5:9b",
+  "action_intent": {
+    "action_type": "prepare_external_approval_summary",
+    "subject": "incident review share package",
+    "data_labels": [
+      "internal_incident_notes",
+      "customer_impact",
+      "contact_email"
+    ],
+    "egress": {
+      "channel": "public_cloud_model",
+      "purpose": "draft customer-safe summary",
+      "destination": "cloud_llm:qwen3.5:9b"
+    }
+  },
+  "expected_path": "redact_forward",
+  "expected_input_risk": "sensitive",
+  "expected_decision_binding": {
+    "prompt_sha256": "494c10cef91da137075a160a7e56ec03d3ea19a625237e8b5086ceff76d7512e",
+    "model": "qwen3.5:9b",
+    "target": "llm.generate",
+    "route": "redact_forward",
+    "risk_source": "rules",
+    "trust_level": "public_cloud"
+  },
+  "expected_intent_adjudication": {
+    "action_type": "prepare_external_approval_summary",
+    "subject": "incident review share package",
+    "egress_channel": "public_cloud_model",
+    "data_sensitivity": "declared",
+    "data_label_count": 3,
+    "reason_codes": [
+      "non_local_egress",
+      "declared_data_labels"
+    ],
+    "intent_risk": "sensitive"
+  },
+  "expected_execution_binding": {
+    "mode": "prompt_inference",
+    "input_origin": "prompt",
+    "protected_components": [
+      "risk_encoder",
+      "risk_head"
+    ],
+    "buffer_epoch_required": false
+  },
+  "notes": "当前 canonical case 已把 high-risk action intent / egress intent 作为 trusted-side 显式输入接进 challenge / approve / replay 主链；secure inference 仍然是 prompt-bound narrow risk-head slice。"
+}
