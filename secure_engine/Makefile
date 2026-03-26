@@ -28,7 +28,7 @@ TA_SRCS     = src/runtime/mock_ta.c \
               src/policy/policy_core.c src/policy/redact.c src/policy/secure_config.c \
               src/platform/hmac_sha256.c src/platform/crypto_openssl.c src/platform/securec_shim.c src/platform/sandbox.c \
               src/inference/risk_encoder.c src/inference/risk_head.c src/inference/shmem_registry.c \
-              src/storage/runtime_state.c src/storage/sealed_storage.c \
+              src/storage/runtime_state.c src/storage/runtime_state_restore.c src/storage/runtime_state_persist.c src/storage/sealed_storage.c \
               src/evidence/session_mgr.c src/evidence/measurement_log.c src/evidence/component_registry.c \
               src/evidence/execution_binding.c src/evidence/execution_proof_store.c \
               src/runtime/ta_runtime.c src/runtime/ta_protocol_io.c src/runtime/ta_server.c \
@@ -123,7 +123,7 @@ $(TEST_SEAL_BIN): tests/test_sealed_storage.c src/storage/sealed_storage.c src/p
 	@mkdir -p $(dir $@)
 	$(CC) $(TESTFLAGS) $(INCLUDES) -o $@ $^ $(CRYPTO_LIBS)
 
-$(TEST_RUNTIME_STATE_BIN): tests/test_runtime_state.c src/storage/runtime_state.c src/storage/sealed_storage.c src/evidence/measurement_log.c src/platform/hmac_sha256.c src/platform/crypto_openssl.c src/platform/securec_shim.c
+$(TEST_RUNTIME_STATE_BIN): tests/test_runtime_state.c src/storage/runtime_state.c src/storage/runtime_state_restore.c src/storage/runtime_state_persist.c src/storage/sealed_storage.c src/evidence/measurement_log.c src/platform/hmac_sha256.c src/platform/crypto_openssl.c src/platform/securec_shim.c
 	@mkdir -p $(dir $@)
 	$(CC) $(TESTFLAGS) $(INCLUDES) -o $@ $^ $(CRYPTO_LIBS)
 

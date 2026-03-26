@@ -3,44 +3,11 @@
  * @brief Rollback-evident runtime state persistence backed by sealed state and verifier witness.
  */
 
-#include "runtime_state.h"
-
-#include "crypto_openssl.h"
-#include "risk_encoder.h"
-#include "risk_head.h"
-#include "sealed_storage.h"
-#include "securec_shim.h"
-#include "ta_runtime.h"
+#include "runtime_state_internal.h"
 
 #include <fcntl.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-
-#define RUNTIME_STATE_VERSION 1u
-#define RUNTIME_STATE_WITNESS_VERSION 1u
-#define HEX_LEN 64
-#define PATH_CAP 512
-#define WITNESS_LINE_CAP 640
-
-typedef struct {
-    uint32_t version;
-    uint32_t secure_inference_generation;
-    uint8_t encoder_measurement[SHA256_DIGEST_SIZE];
-    uint8_t head_measurement[SHA256_DIGEST_SIZE];
-} PersistedRuntimeState;
-
-typedef struct {
-    uint32_t version;
-    uint32_t generation;
-    char measurement_hex[HEX_LEN + 1];
-    char encoder_measurement_hex[HEX_LEN + 1];
-    char head_measurement_hex[HEX_LEN + 1];
-    char prev_hash_hex[HEX_LEN + 1];
-    char signature_hex[HEX_LEN + 1];
-} RuntimeStateWitness;
 
 uint32_t g_secure_inference_generation = 0;
 RuntimeStorageState g_runtime_storage_state = STORAGE_UNINITIALIZED;
@@ -48,13 +15,13 @@ RuntimeStorageReason g_runtime_storage_reason = STORAGE_REASON_NONE;
 uint32_t g_runtime_persisted_generation = 0;
 uint32_t g_runtime_witness_generation = 0;
 
-static void reset_runtime_tracking(void) {
+void reset_runtime_tracking(void) {
     g_secure_inference_generation = 0;
     g_runtime_persisted_generation = 0;
     g_runtime_witness_generation = 0;
 }
 
-static void set_runtime_state_status(
+void set_runtime_state_status(
     RuntimeStorageState state,
     RuntimeStorageReason reason,
     uint32_t persisted_generation,
@@ -85,7 +52,7 @@ static void bytes_to_hex_local(
     dst[src_len * 2] = '\0';
 }
 
-static int hex_to_bytes(
+int hex_to_bytes(
     const char *src,
     uint8_t *dst,
     size_t dst_len
@@ -141,11 +108,11 @@ static void runtime_state_measurements(
     }
 }
 
-static int build_state_path(const char *storage_dir, char out_path[PATH_CAP]) {
+int build_state_path(const char *storage_dir, char out_path[PATH_CAP]) {
     return snprintf(out_path, PATH_CAP, "%s/runtime_state.sealed", storage_dir) >= PATH_CAP ? -1 : 0;
 }
 
-static int build_witness_path(char out_path[PATH_CAP]) {
+int build_witness_path(char out_path[PATH_CAP]) {
     if (g_verifier_dir[0] == '\0') return -1;
     return snprintf(out_path, PATH_CAP, "%s/runtime_state_witness.jsonl", g_verifier_dir) >= PATH_CAP ? -1 : 0;
 }
@@ -154,7 +121,7 @@ static int build_variant_path(const char *path, const char *suffix, char out_pat
     return snprintf(out_path, PATH_CAP, "%s%s", path, suffix) >= PATH_CAP ? -1 : 0;
 }
 
-static int read_file(const char *path, uint8_t **out_blob, size_t *out_len) {
+int read_file(const char *path, uint8_t **out_blob, size_t *out_len) {
     FILE *file = fopen(path, "rb");
     long file_size;
     uint8_t *blob;
@@ -221,14 +188,14 @@ static int write_bytes_file(const char *path, const uint8_t *blob, size_t blob_l
     return close(fd) == 0 ? 0 : -1;
 }
 
-static void populate_state(PersistedRuntimeState *state) {
+void populate_state(PersistedRuntimeState *state) {
     memset(state, 0, sizeof(*state));
     state->version = RUNTIME_STATE_VERSION;
     state->secure_inference_generation = g_secure_inference_generation;
     runtime_state_measurements(state->encoder_measurement, state->head_measurement);
 }
 
-static int state_matches_runtime(const PersistedRuntimeState *state) {
+int state_matches_runtime(const PersistedRuntimeState *state) {
     uint8_t encoder_measurement[SHA256_DIGEST_SIZE];
     uint8_t head_measurement[SHA256_DIGEST_SIZE];
 
@@ -321,7 +288,7 @@ static int parse_witness_line(const char *line, RuntimeStateWitness *record) {
     return record->version == RUNTIME_STATE_WITNESS_VERSION ? 0 : -1;
 }
 
-static int load_last_witness_record(
+int load_last_witness_record(
     const char *path,
     RuntimeStateWitness *record,
     char last_hash_hex[HEX_LEN + 1],
@@ -490,7 +457,7 @@ rollback:
     return -1;
 }
 
-static int build_runtime_state_label(
+int build_runtime_state_label(
     const char *prefix,
     const char *suffix,
     char out[64]
@@ -501,7 +468,7 @@ static int build_runtime_state_label(
     return snprintf_s(out, 64, 63, "%s_%u", prefix, g_secure_inference_generation) < 0 ? -1 : 0;
 }
 
-static int append_runtime_state_event(
+int append_runtime_state_event(
     MeasurementEventType event_type,
     const char *label
 ) {
@@ -523,7 +490,7 @@ static int append_runtime_state_event(
     return 0;
 }
 
-static int preview_sync_measurement(
+int preview_sync_measurement(
     const char *label,
     uint8_t measurement[SHA256_DIGEST_SIZE]
 ) {
@@ -558,7 +525,7 @@ static void populate_witness_record(
     memcpy(record->prev_hash_hex, prev_hash_hex, HEX_LEN + 1);
 }
 
-static int persist_with_witness(
+int persist_with_witness(
     const char *storage_dir,
     const PersistedRuntimeState *state,
     const uint8_t seal_measurement[SHA256_DIGEST_SIZE]
@@ -612,7 +579,7 @@ static int persist_with_witness(
     return 0;
 }
 
-static int apply_degraded_reason(
+int apply_degraded_reason(
     RuntimeStorageReason reason,
     uint32_t persisted_generation,
     uint32_t witness_generation
@@ -623,176 +590,6 @@ static int apply_degraded_reason(
     set_runtime_state_status(STORAGE_DEGRADED, reason, persisted_generation, witness_generation);
     if (build_runtime_state_label("runtime_state_degraded", reason_name, label) != 0) return -1;
     return append_runtime_state_event(MEVT_RUNTIME_STATE_DEGRADED, label);
-}
-
-int runtime_state_restore(const char *storage_dir) {
-    char state_path[PATH_CAP];
-    char witness_path[PATH_CAP];
-    char label[64];
-    uint8_t witness_measurement[SHA256_DIGEST_SIZE];
-    uint8_t *blob = NULL;
-    size_t blob_len = 0;
-    uint8_t plaintext[sizeof(PersistedRuntimeState)];
-    size_t plain_len = sizeof(plaintext);
-    PersistedRuntimeState state;
-    RuntimeStateWitness witness;
-    char last_hash_hex[HEX_LEN + 1];
-    int witness_exists = 0;
-
-    if (!storage_dir || !g_attest_key_loaded || !g_audit_key_loaded || g_verifier_dir[0] == '\0') {
-        fprintf(stderr, "ta: runtime_state_restore precondition failed\n");
-        return -1;
-    }
-    if (build_state_path(storage_dir, state_path) != 0) return -1;
-    if (build_witness_path(witness_path) != 0) return -1;
-    if (load_last_witness_record(witness_path, &witness, last_hash_hex, &witness_exists) != 0) {
-        fprintf(stderr, "ta: runtime_state_restore witness invalid\n");
-        reset_runtime_tracking();
-        g_runtime_persisted_generation = 0;
-        g_runtime_witness_generation = 0;
-        return apply_degraded_reason(STORAGE_REASON_WITNESS_INVALID, 0, 0);
-    }
-
-    if (read_file(state_path, &blob, &blob_len) != 0) {
-        if (!witness_exists) {
-            reset_runtime_tracking();
-            g_runtime_storage_state = STORAGE_UNINITIALIZED;
-            g_runtime_storage_reason = STORAGE_REASON_NONE;
-            return 0;
-        }
-        fprintf(stderr, "ta: runtime_state_restore rollback detected (missing sealed state)\n");
-        reset_runtime_tracking();
-        return apply_degraded_reason(STORAGE_REASON_ROLLBACK_DETECTED, 0, witness.generation);
-    }
-
-    if (!witness_exists) {
-        fprintf(stderr, "ta: runtime_state_restore witness missing\n");
-        free(blob);
-        reset_runtime_tracking();
-        return apply_degraded_reason(STORAGE_REASON_WITNESS_INVALID, 0, 0);
-    }
-    if (hex_to_bytes(witness.measurement_hex, witness_measurement, sizeof(witness_measurement)) != 0) {
-        fprintf(stderr, "ta: runtime_state_restore witness measurement malformed\n");
-        free(blob);
-        reset_runtime_tracking();
-        return apply_degraded_reason(STORAGE_REASON_WITNESS_INVALID, 0, 0);
-    }
-
-    if (sealed_store_unseal(
-            g_attest_key,
-            sizeof(g_attest_key),
-            witness_measurement,
-            blob,
-            blob_len,
-            plaintext,
-            &plain_len) != 0 ||
-        plain_len != sizeof(state)) {
-        fprintf(stderr, "ta: runtime_state_restore unseal failed\n");
-        free(blob);
-        crypto_secure_clear(plaintext, sizeof(plaintext));
-        reset_runtime_tracking();
-        return apply_degraded_reason(STORAGE_REASON_UNSEAL_FAILED, 0, witness.generation);
-    }
-    free(blob);
-
-    if (memcpy_s(&state, sizeof(state), plaintext, sizeof(state)) != EOK) {
-        fprintf(stderr, "ta: runtime_state_restore plaintext copy failed\n");
-        crypto_secure_clear(plaintext, sizeof(plaintext));
-        reset_runtime_tracking();
-        return apply_degraded_reason(STORAGE_REASON_UNSEAL_FAILED, 0, witness.generation);
-    }
-    crypto_secure_clear(plaintext, sizeof(plaintext));
-
-    if (state.secure_inference_generation < witness.generation) {
-        fprintf(stderr, "ta: runtime_state_restore rollback detected\n");
-        reset_runtime_tracking();
-        return apply_degraded_reason(
-            STORAGE_REASON_ROLLBACK_DETECTED,
-            state.secure_inference_generation,
-            witness.generation
-        );
-    }
-    if (state.secure_inference_generation > witness.generation) {
-        fprintf(stderr, "ta: runtime_state_restore witness generation mismatch\n");
-        reset_runtime_tracking();
-        return apply_degraded_reason(
-            STORAGE_REASON_WITNESS_INVALID,
-            state.secure_inference_generation,
-            witness.generation
-        );
-    }
-    if (state_matches_runtime(&state) != 0) {
-        fprintf(stderr, "ta: runtime_state_restore measurement mismatch\n");
-        reset_runtime_tracking();
-        return apply_degraded_reason(
-            STORAGE_REASON_MEASUREMENT_MISMATCH,
-            state.secure_inference_generation,
-            witness.generation
-        );
-    }
-
-    g_secure_inference_generation = state.secure_inference_generation;
-    g_runtime_storage_state = STORAGE_READY;
-    g_runtime_storage_reason = STORAGE_REASON_NONE;
-    g_runtime_persisted_generation = state.secure_inference_generation;
-    g_runtime_witness_generation = witness.generation;
-    if (build_runtime_state_label("runtime_state_restore_gen", NULL, label) == 0) {
-        (void)append_runtime_state_event(MEVT_RUNTIME_STATE_RESTORE, label);
-    }
-    return 0;
-}
-
-int runtime_state_persist(const char *storage_dir) {
-    char label[64];
-    PersistedRuntimeState state;
-    uint8_t seal_measurement[SHA256_DIGEST_SIZE];
-
-    if (!storage_dir || !g_attest_key_loaded || !g_audit_key_loaded || g_verifier_dir[0] == '\0') {
-        fprintf(stderr, "ta: runtime_state_persist precondition failed\n");
-        return -1;
-    }
-    if (measurement_log_count(&g_measurement_log) >= MAX_MEASUREMENT_EVENTS) {
-        fprintf(stderr, "ta: runtime_state_persist measurement log is full\n");
-        set_runtime_state_status(
-            STORAGE_DEGRADED,
-            STORAGE_REASON_PERSIST_FAILED,
-            g_runtime_persisted_generation,
-            g_runtime_witness_generation
-        );
-        return -1;
-    }
-
-    populate_state(&state);
-    if (build_runtime_state_label("runtime_state_sync_gen", NULL, label) != 0) {
-        return -1;
-    }
-    preview_sync_measurement(label, seal_measurement);
-    if (persist_with_witness(storage_dir, &state, seal_measurement) != 0) {
-        fprintf(stderr, "ta: runtime_state_persist witness commit failed\n");
-        set_runtime_state_status(
-            STORAGE_DEGRADED,
-            STORAGE_REASON_PERSIST_FAILED,
-            g_runtime_persisted_generation,
-            g_runtime_witness_generation
-        );
-        return -1;
-    }
-    if (append_runtime_state_event(MEVT_RUNTIME_STATE_SYNC, label) != 0) {
-        fprintf(stderr, "ta: runtime_state_persist sync event failed\n");
-        set_runtime_state_status(
-            STORAGE_DEGRADED,
-            STORAGE_REASON_PERSIST_FAILED,
-            state.secure_inference_generation,
-            state.secure_inference_generation
-        );
-        return -1;
-    }
-
-    g_runtime_storage_state = STORAGE_READY;
-    g_runtime_storage_reason = STORAGE_REASON_NONE;
-    g_runtime_persisted_generation = state.secure_inference_generation;
-    g_runtime_witness_generation = state.secure_inference_generation;
-    return 0;
 }
 
 const char *runtime_storage_state_name(RuntimeStorageState state) {

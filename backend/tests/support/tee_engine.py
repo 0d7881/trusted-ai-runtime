@@ -183,6 +183,10 @@ def _patch_runtime_client(monkeypatch, fake_client: FakeClient, nonce: bytes) ->
         lambda *args, **kwargs: fake_client,
     )
     monkeypatch.setattr(
+        "backend.app.policy.tee_engine_runtime.TASocketClient",
+        lambda *args, **kwargs: fake_client,
+    )
+    monkeypatch.setattr(
         "backend.app.policy.tee_runtime.attestation.os.urandom",
         lambda _: nonce,
     )

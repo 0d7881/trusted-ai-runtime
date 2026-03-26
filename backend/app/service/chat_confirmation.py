@@ -15,6 +15,7 @@ from backend.app.service.confirmation import (
     open_confirmation_context,
 )
 from backend.app.service.confirmation_material import (
+    ConfirmationMaterial,
     build_confirmation_session_material,
     build_validated_decision_binding,
     confirmation_material_from_derived,
@@ -39,6 +40,103 @@ class ConfirmationResolution:
     confirmation_context: ConfirmationContext | None = None
 
 
+def _required_confirmation_resolution(
+    prompt: str,
+    model: str,
+    settings: Settings,
+    request_id: str,
+    evaluation: PolicyEvaluation,
+    engine: PolicyEngine,
+    *,
+    action_intent: ActionIntent | None,
+) -> ConfirmationResolution:
+    return ConfirmationResolution(
+        confirmation_required=True,
+        rejection_response=_CONFIRMATION_REQUIRED_RESPONSE,
+        confirmation_context=open_confirmation_context(
+            engine,
+            request_id,
+            prompt,
+            model,
+            evaluation,
+            settings,
+            action_intent=action_intent,
+        ),
+    )
+
+
+def _derived_confirmation_material(
+    prompt: str,
+    model: str,
+    settings: Settings,
+    evaluation: PolicyEvaluation,
+    engine: PolicyEngine,
+    *,
+    action_intent: ActionIntent,
+) -> ConfirmationMaterial:
+    decision_binding = build_validated_decision_binding(
+        prompt,
+        model,
+        settings.confirmation_target,
+        evaluation.route,
+        evaluation.risk_source,
+        settings.endpoint_trust_level,
+    )
+    execution_binding_digest = resolve_execution_binding_digest(evaluation)
+    derived_material = engine.derive_confirmation_material(
+        settings.confirmation_target,
+        evaluation.runtime_binding_hash,
+        decision_binding=decision_binding,
+        decision_binding_digest=build_decision_binding_digest(decision_binding),
+        action_intent=action_intent,
+        execution_binding_digest=execution_binding_digest,
+        execution_input_hash=evaluation.execution_input_hash,
+        execution_proof=evaluation.execution_proof,
+    )
+    return confirmation_material_from_derived(
+        settings.confirmation_target,
+        derived_material.action_digest,
+        derived_material.action_summary,
+        derived_material.display_hash,
+        derived_material.decision_binding,
+        derived_material.decision_binding_digest,
+        derived_material.intent_binding,
+        runtime_binding_hash=evaluation.runtime_binding_hash,
+        execution_binding=derived_material.execution_binding,
+        execution_binding_digest=derived_material.execution_binding_digest,
+        execution_lineage_digest=derived_material.execution_lineage_digest,
+        intent_adjudication=derived_material.intent_adjudication,
+        intent_adjudication_digest=derived_material.intent_adjudication_digest,
+    )
+
+
+def _resolve_confirmation_material(
+    prompt: str,
+    model: str,
+    settings: Settings,
+    evaluation: PolicyEvaluation,
+    engine: PolicyEngine,
+    *,
+    action_intent: ActionIntent | None,
+) -> ConfirmationMaterial:
+    if action_intent is not None and engine.supports_trusted_confirmation_material():
+        return _derived_confirmation_material(
+            prompt,
+            model,
+            settings,
+            evaluation,
+            engine,
+            action_intent=action_intent,
+        )
+    return build_confirmation_session_material(
+        prompt,
+        model,
+        settings,
+        evaluation,
+        action_intent=action_intent,
+    )
+
+
 def resolve_confirmation(
     prompt: str,
     model: str,
@@ -55,73 +153,31 @@ def resolve_confirmation(
     """Resolve confirmation requirements before a request crosses the boundary."""
     if not evaluation.confirmation_required:
         return ConfirmationResolution()
-
     if not engine.supports_trusted_confirmation():
         return ConfirmationResolution(
             confirmation_required=True,
             rejection_response=_CONFIRMATION_UNSUPPORTED_RESPONSE,
         )
-
     if not (session_id and capability and confirmation_token):
-        return ConfirmationResolution(
-            confirmation_required=True,
-            rejection_response=_CONFIRMATION_REQUIRED_RESPONSE,
-            confirmation_context=open_confirmation_context(
-                engine,
-                request_id,
-                prompt,
-                model,
-                evaluation,
-                settings,
-                action_intent=action_intent,
-            ),
-        )
-
-    if not evaluation.runtime_binding_hash:
-        return ConfirmationResolution(rejection_response=_CONFIRMATION_INVALID_RESPONSE)
-    if action_intent is not None and engine.supports_trusted_confirmation_material():
-        decision_binding = build_validated_decision_binding(
-            prompt,
-            model,
-            settings.confirmation_target,
-            evaluation.route,
-            evaluation.risk_source,
-            settings.endpoint_trust_level,
-        )
-        execution_binding_digest = resolve_execution_binding_digest(evaluation)
-        derived_material = engine.derive_confirmation_material(
-            settings.confirmation_target,
-            evaluation.runtime_binding_hash,
-            decision_binding=decision_binding,
-            decision_binding_digest=build_decision_binding_digest(decision_binding),
-            action_intent=action_intent,
-            execution_binding_digest=execution_binding_digest,
-            execution_input_hash=evaluation.execution_input_hash,
-            execution_proof=evaluation.execution_proof,
-        )
-        material = confirmation_material_from_derived(
-            settings.confirmation_target,
-            derived_material.action_digest,
-            derived_material.action_summary,
-            derived_material.display_hash,
-            derived_material.decision_binding,
-            derived_material.decision_binding_digest,
-            derived_material.intent_binding,
-            runtime_binding_hash=evaluation.runtime_binding_hash,
-            execution_binding=derived_material.execution_binding,
-            execution_binding_digest=derived_material.execution_binding_digest,
-            execution_lineage_digest=derived_material.execution_lineage_digest,
-            intent_adjudication=derived_material.intent_adjudication,
-            intent_adjudication_digest=derived_material.intent_adjudication_digest,
-        )
-    else:
-        material = build_confirmation_session_material(
+        return _required_confirmation_resolution(
             prompt,
             model,
             settings,
+            request_id,
             evaluation,
+            engine,
             action_intent=action_intent,
         )
+    if not evaluation.runtime_binding_hash:
+        return ConfirmationResolution(rejection_response=_CONFIRMATION_INVALID_RESPONSE)
+    material = _resolve_confirmation_material(
+        prompt,
+        model,
+        settings,
+        evaluation,
+        engine,
+        action_intent=action_intent,
+    )
     confirmation_bound = engine.verify_confirmation_token(
         session_id,
         capability,

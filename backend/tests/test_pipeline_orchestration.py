@@ -50,6 +50,15 @@ _VALID_CONFIRMATION_TOKEN = "proof-1"  # noqa: S105
 _TEST_EXECUTION_LINEAGE_DIGEST = "78" * 32
 
 
+def _settings(**overrides: object) -> Settings:
+    payload: dict[str, object] = {
+        "enable_secure_inference_classifier": False,
+        "require_trusted_confirmation": False,
+    }
+    payload.update(overrides)
+    return Settings(**payload)
+
+
 class PipelineEngine(PolicyEngine):
     """Small engine double for pipeline orchestration tests."""
 
@@ -413,7 +422,10 @@ class PipelineEngine(PolicyEngine):
 
 @pytest.mark.asyncio
 async def test_process_chat_redacts_before_model_call(monkeypatch) -> None:
-    settings = Settings(policy_engine="tee", endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD)
+    settings = _settings(
+        policy_engine="tee",
+        endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
+    )
     engine = PipelineEngine(risk_level=RiskLevel.SENSITIVE, route=RouteDecision.REDACT_FORWARD)
     generate = AsyncMock(return_value="safe reply")
     log_event = AsyncMock()
@@ -443,7 +455,7 @@ async def test_process_chat_redacts_before_model_call(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_process_chat_requires_confirmation_context(monkeypatch) -> None:
-    settings = Settings(
+    settings = _settings(
         policy_engine="tee",
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
         require_trusted_confirmation=True,
@@ -496,7 +508,7 @@ async def test_process_chat_requires_confirmation_context(monkeypatch) -> None:
 async def test_process_chat_rejects_canonical_overbudget_model_when_confirmation_required(
     monkeypatch,
 ) -> None:
-    settings = Settings(
+    settings = _settings(
         policy_engine="tee",
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
         require_trusted_confirmation=True,
@@ -530,7 +542,7 @@ async def test_process_chat_rejects_canonical_overbudget_model_when_confirmation
 async def test_process_chat_allows_canonical_overbudget_model_when_confirmation_not_required(
     monkeypatch,
 ) -> None:
-    settings = Settings(policy_engine="tee")
+    settings = _settings(policy_engine="tee")
     engine = PipelineEngine(risk_level=RiskLevel.NORMAL, route=RouteDecision.FORWARD)
     generate = AsyncMock(return_value="safe reply")
     log_event = AsyncMock()
@@ -560,7 +572,7 @@ async def test_process_chat_allows_canonical_overbudget_model_when_confirmation_
 async def test_process_chat_blocked_request_still_audits_canonical_overbudget_model(
     monkeypatch,
 ) -> None:
-    settings = Settings(policy_engine="tee")
+    settings = _settings(policy_engine="tee")
     engine = PipelineEngine(risk_level=RiskLevel.BLOCKED, route=RouteDecision.REJECT)
     log_event = AsyncMock()
     quote_heavy_model = '"' * 256
@@ -586,7 +598,7 @@ async def test_process_chat_blocked_request_still_audits_canonical_overbudget_mo
 async def test_process_chat_engine_unavailable_still_audits_canonical_overbudget_model(
     monkeypatch,
 ) -> None:
-    settings = Settings(
+    settings = _settings(
         policy_engine="tee",
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
         require_trusted_confirmation=True,
@@ -621,7 +633,7 @@ async def test_process_chat_engine_unavailable_still_audits_canonical_overbudget
 
 @pytest.mark.asyncio
 async def test_process_chat_governs_sensitive_output(monkeypatch) -> None:
-    settings = Settings(policy_engine="tee")
+    settings = _settings(policy_engine="tee")
     engine = PipelineEngine(risk_level=RiskLevel.NORMAL, route=RouteDecision.FORWARD)
     generate = AsyncMock(return_value="contact external-review@example.com")
     log_event = AsyncMock()
@@ -645,7 +657,7 @@ async def test_process_chat_governs_sensitive_output(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_process_chat_replay_binds_confirmation_and_secure_generation(monkeypatch) -> None:
-    settings = Settings(
+    settings = _settings(
         policy_engine="tee",
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
         require_trusted_confirmation=True,
@@ -749,7 +761,7 @@ async def test_process_chat_replay_binds_confirmation_and_secure_generation(monk
 async def test_process_chat_replay_keeps_verified_runtime_fields_when_ta_binding_differs(
     monkeypatch,
 ) -> None:
-    settings = Settings(
+    settings = _settings(
         policy_engine="tee",
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
         require_trusted_confirmation=True,
@@ -842,7 +854,7 @@ async def test_process_chat_replay_keeps_verified_runtime_fields_when_ta_binding
 async def test_process_chat_replay_rejects_derived_material_with_stale_action_digest(
     monkeypatch,
 ) -> None:
-    settings = Settings(
+    settings = _settings(
         policy_engine="tee",
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
         require_trusted_confirmation=True,
@@ -912,7 +924,7 @@ async def test_process_chat_replay_rejects_derived_material_with_stale_action_di
 async def test_process_chat_replay_rejects_mismatched_confirmation_runtime_evidence(
     monkeypatch,
 ) -> None:
-    settings = Settings(
+    settings = _settings(
         policy_engine="tee",
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
         require_trusted_confirmation=True,

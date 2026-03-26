@@ -23,6 +23,7 @@ def _public_confirmation_settings() -> Settings:
     return Settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
+        enable_secure_inference_classifier=False,
     )
 
 

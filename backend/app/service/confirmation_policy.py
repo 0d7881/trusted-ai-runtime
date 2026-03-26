@@ -196,6 +196,71 @@ def _prime_approval_only_binding(
     )
 
 
+def _record_secure_inference_decision(
+    state: _PolicyRuntimeState,
+    decision: SecureInferenceDecision,
+    *,
+    authoritative_execution_binding: ExecutionBinding | None,
+) -> None:
+    if authoritative_execution_binding is None:
+        msg = "Secure inference did not return canonical execution binding evidence"
+        raise RuntimeError(msg)
+    execution_binding_digest = decision.execution_binding_digest
+    if execution_binding_digest is None:
+        msg = "Secure inference did not return execution binding digest"
+        raise RuntimeError(msg)
+    if build_execution_binding_digest(authoritative_execution_binding) != execution_binding_digest:
+        msg = "Secure inference returned inconsistent execution binding digest"
+        raise RuntimeError(msg)
+    if decision.execution_input_origin is not None and (
+        decision.execution_input_origin != authoritative_execution_binding.input_origin
+    ):
+        msg = "Secure inference returned inconsistent execution input origin"
+        raise RuntimeError(msg)
+    if decision.buffer_epoch != authoritative_execution_binding.buffer_epoch:
+        msg = "Secure inference returned inconsistent buffer epoch evidence"
+        raise RuntimeError(msg)
+    state.secure_inference_label = decision.risk_level
+    state.secure_inference_score = decision.sensitive_score
+    state.secure_inference_head_measurement = authoritative_execution_binding.head_measurement
+    state.secure_inference_generation = authoritative_execution_binding.runtime_generation
+    state.secure_inference_encoder_measurement = authoritative_execution_binding.encoder_measurement
+    state.approval_generation = (
+        state.runtime_status.generation
+        if state.runtime_status is not None and state.secure_inference_generation is None
+        else state.secure_inference_generation
+    )
+    state.execution_binding = authoritative_execution_binding
+    state.execution_binding_digest = execution_binding_digest
+    state.execution_input_hash = decision.execution_input_hash
+    state.execution_proof = decision.execution_proof
+    state.protected_compute_witness = ProtectedComputeWitness.from_execution_binding(
+        authoritative_execution_binding
+    )
+
+
+def _refresh_secure_inference_runtime(
+    state: _PolicyRuntimeState,
+    settings: Settings,
+    engine: PolicyEngine,
+    *,
+    prompt_path: bool,
+) -> None:
+    _refresh_runtime_gate_state(state, engine, prompt_path=prompt_path)
+    assert state.runtime_status is not None
+    assert state.attestation_report is not None
+    attestation_error = _attestation_gate_error(
+        settings,
+        state.attestation_report.state,
+        state.attestation_report.message,
+        state.runtime_status,
+    )
+    if attestation_error:
+        raise SecureInferenceUnavailableError(attestation_error)
+    if prompt_path and (prompt_blocker := _prompt_inference_blocker(state.runtime_status)):
+        raise SecureInferenceUnavailableError(prompt_blocker)
+
+
 def _apply_prompt_secure_inference(
     state: _PolicyRuntimeState,
     prompt: str,
@@ -218,22 +283,13 @@ def _apply_prompt_secure_inference(
             "Secure inference classifier is enabled, but the active engine does not support it"
         )
         raise SecureInferenceUnavailableError(msg)
-
-    _refresh_runtime_gate_state(state, engine, prompt_path=True)
-    assert state.runtime_status is not None
-    assert state.attestation_report is not None
-    attestation_error = _attestation_gate_error(
+    _refresh_secure_inference_runtime(
+        state,
         settings,
-        state.attestation_report.state,
-        state.attestation_report.message,
-        state.runtime_status,
+        engine,
+        prompt_path=True,
     )
-    if attestation_error:
-        raise SecureInferenceUnavailableError(attestation_error)
-    if prompt_blocker := _prompt_inference_blocker(state.runtime_status):
-        raise SecureInferenceUnavailableError(prompt_blocker)
-
-    state.secure_decision = engine.infer_risk_from_prompt(
+    secure_decision = engine.infer_risk_from_prompt(
         prompt,
         settings.secure_inference_threshold,
         include_execution_proof=_should_request_execution_proof(
@@ -242,37 +298,22 @@ def _apply_prompt_secure_inference(
         ),
         prechecked_status=state.runtime_status,
     )
+    state.secure_decision = secure_decision
     state.secure_inference_applied = True
-    apply_secure_decision(state.secure_decision)
-
-    post_infer_prompt_refresh = state.execution_proof is not None
-    _refresh_runtime_gate_state(
+    apply_secure_decision(secure_decision)
+    _refresh_secure_inference_runtime(
         state,
-        engine,
-        prompt_path=post_infer_prompt_refresh,
-    )
-    assert state.runtime_status is not None
-    assert state.attestation_report is not None
-    attestation_error = _attestation_gate_error(
         settings,
-        state.attestation_report.state,
-        state.attestation_report.message,
-        state.runtime_status,
+        engine,
+        prompt_path=state.execution_proof is not None,
     )
-    if attestation_error:
-        raise SecureInferenceUnavailableError(attestation_error)
-    if post_infer_prompt_refresh and (
-        prompt_blocker := _prompt_inference_blocker(state.runtime_status)
-    ):
-        raise SecureInferenceUnavailableError(prompt_blocker)
-
     secure_head_promoted = (
         classification_risk == RiskLevel.NORMAL
-        and state.secure_decision.risk_level == RiskLevel.SENSITIVE
+        and secure_decision.risk_level == RiskLevel.SENSITIVE
     )
     state.risk_level = _merge_risk(
         state.risk_level,
-        state.secure_decision.risk_level,
+        secure_decision.risk_level,
     )
     state.risk_source = _resolve_risk_source(
         intent_promoted=state.intent_promoted,
@@ -359,20 +400,16 @@ def _build_policy_evaluation(
     )
 
 
-def evaluate_policy(
-    prompt: str,
-    settings: Settings,
+def _build_policy_runtime_state(
+    classification_risk: RiskLevel,
     engine: PolicyEngine,
     *,
-    action_intent: ActionIntent | None = None,
-) -> PolicyEvaluation:
-    """Evaluate routing and confirmation requirements for one prompt."""
-    classification = engine.classify(prompt)
-    confirmation_capable = engine.supports_trusted_confirmation()
+    action_intent: ActionIntent | None,
+) -> _PolicyRuntimeState:
     trusted_intent_material = resolve_trusted_intent_material(engine, action_intent)
-    state = _initial_policy_runtime_state(
-        classification.risk_level,
-        confirmation_capable=confirmation_capable,
+    return _initial_policy_runtime_state(
+        classification_risk,
+        confirmation_capable=engine.supports_trusted_confirmation(),
         intent_binding=(
             trusted_intent_material.intent_binding if trusted_intent_material is not None else None
         ),
@@ -388,47 +425,29 @@ def evaluate_policy(
         ),
     )
 
+
+def evaluate_policy(
+    prompt: str,
+    settings: Settings,
+    engine: PolicyEngine,
+    *,
+    action_intent: ActionIntent | None = None,
+) -> PolicyEvaluation:
+    """Evaluate routing and confirmation requirements for one prompt."""
+    classification = engine.classify(prompt)
+    state = _build_policy_runtime_state(
+        classification.risk_level,
+        engine,
+        action_intent=action_intent,
+    )
+
     def apply_secure_decision(decision: SecureInferenceDecision) -> None:
         authoritative_execution_binding = decision.execution_binding
-        if authoritative_execution_binding is None:
-            msg = "Secure inference did not return canonical execution binding evidence"
-            raise RuntimeError(msg)
-        state.secure_inference_label = decision.risk_level
-        state.secure_inference_score = decision.sensitive_score
-        state.secure_inference_head_measurement = authoritative_execution_binding.head_measurement
-        state.secure_inference_generation = authoritative_execution_binding.runtime_generation
-        state.secure_inference_encoder_measurement = (
-            authoritative_execution_binding.encoder_measurement
+        _record_secure_inference_decision(
+            state,
+            decision,
+            authoritative_execution_binding=authoritative_execution_binding,
         )
-        state.approval_generation = (
-            state.runtime_status.generation
-            if state.runtime_status is not None and state.secure_inference_generation is None
-            else state.secure_inference_generation
-        )
-        state.execution_binding = authoritative_execution_binding
-        state.protected_compute_witness = ProtectedComputeWitness.from_execution_binding(
-            authoritative_execution_binding
-        )
-        state.execution_binding_digest = decision.execution_binding_digest
-        if state.execution_binding_digest is None:
-            msg = "Secure inference did not return execution binding digest"
-            raise RuntimeError(msg)
-        if (
-            build_execution_binding_digest(authoritative_execution_binding)
-            != state.execution_binding_digest
-        ):
-            msg = "Secure inference returned inconsistent execution binding digest"
-            raise RuntimeError(msg)
-        if decision.execution_input_origin is not None and (
-            decision.execution_input_origin != authoritative_execution_binding.input_origin
-        ):
-            msg = "Secure inference returned inconsistent execution input origin"
-            raise RuntimeError(msg)
-        if decision.buffer_epoch != authoritative_execution_binding.buffer_epoch:
-            msg = "Secure inference returned inconsistent buffer epoch evidence"
-            raise RuntimeError(msg)
-        state.execution_input_hash = decision.execution_input_hash
-        state.execution_proof = decision.execution_proof
 
     _apply_prompt_secure_inference(
         state,

@@ -74,6 +74,15 @@ from backend.tests.support.action_cases import (
 _TEST_EXECUTION_LINEAGE_DIGEST = "78" * 32
 
 
+def _settings(**overrides: object) -> Settings:
+    payload: dict[str, object] = {
+        "enable_secure_inference_classifier": False,
+        "require_trusted_confirmation": False,
+    }
+    payload.update(overrides)
+    return Settings(**payload)
+
+
 def _verified_report() -> AttestationReport:
     return AttestationReport(
         state=AttestationState.VERIFIED,
@@ -802,7 +811,7 @@ def test_build_action_summary_normalizes_and_truncates() -> None:
 def test_create_confirmation_challenge_truncates_structured_action_summary_to_runtime_budget(
     monkeypatch,
 ) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
     )
@@ -886,7 +895,7 @@ def test_build_action_summary_accepts_blank_only_egress_purpose_after_normalizat
 
 
 def test_create_confirmation_challenge_for_blocked_prompt(monkeypatch) -> None:
-    settings = Settings(require_trusted_confirmation=True)
+    settings = _settings(require_trusted_confirmation=True)
     engine = FakeEngine(
         risk_level=RiskLevel.BLOCKED,
         route=RouteDecision.REJECT,
@@ -906,7 +915,7 @@ def test_create_confirmation_challenge_for_blocked_prompt(monkeypatch) -> None:
 
 
 def test_create_confirmation_challenge_when_not_required(monkeypatch) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.LOCAL,
     )
@@ -928,7 +937,7 @@ def test_create_confirmation_challenge_when_not_required(monkeypatch) -> None:
 
 
 def test_build_confirmation_material_allows_canonical_overbudget_model_for_generic_path() -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
     )
@@ -954,7 +963,7 @@ def test_build_confirmation_material_allows_canonical_overbudget_model_for_gener
 def test_create_confirmation_challenge_when_not_required_ignores_canonical_overbudget_model(
     monkeypatch,
 ) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.LOCAL,
     )
@@ -977,7 +986,7 @@ def test_create_confirmation_challenge_when_not_required_ignores_canonical_overb
 
 
 def test_create_confirmation_challenge_when_engine_unavailable(monkeypatch) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
     )
@@ -1001,7 +1010,7 @@ def test_create_confirmation_challenge_when_engine_unavailable(monkeypatch) -> N
 
 
 def test_create_confirmation_challenge_rejects_canonical_overbudget_model(monkeypatch) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
     )
@@ -1034,7 +1043,7 @@ def test_create_confirmation_challenge_success(monkeypatch) -> None:
         measurement=report.measurement,
         attestation=report,
     )
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
         confirmation_target="llm.generate",
@@ -1087,7 +1096,7 @@ def test_create_confirmation_challenge_success(monkeypatch) -> None:
 def test_create_confirmation_challenge_uses_confirmation_surface_projection(
     monkeypatch,
 ) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
     )
@@ -1159,7 +1168,7 @@ def test_create_confirmation_challenge_uses_confirmation_surface_projection(
 
 
 def test_create_confirmation_challenge_uses_engine_trusted_intent_material(monkeypatch) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
     )
@@ -1237,7 +1246,7 @@ def test_create_confirmation_challenge_uses_engine_trusted_intent_material(monke
 def test_create_confirmation_challenge_binds_decision_measurements_in_action_digest(
     monkeypatch,
 ) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
         enable_secure_inference_classifier=True,
@@ -1395,7 +1404,7 @@ def test_create_confirmation_challenge_allows_unverified_attestation_when_verifi
     report_state: AttestationState,
     report_message: str,
 ) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
         ta_require_attestation_verification=False,
@@ -1459,7 +1468,7 @@ def test_create_confirmation_challenge_allows_unverified_attestation_when_verifi
 def test_create_confirmation_challenge_fails_closed_when_runtime_storage_not_ready(
     monkeypatch,
 ) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
     )
@@ -1491,7 +1500,7 @@ def test_create_confirmation_challenge_fails_closed_when_runtime_storage_not_rea
 
 
 def test_open_confirmation_context_matches_challenge_material(monkeypatch) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
         confirmation_target="llm.generate",
@@ -1542,7 +1551,7 @@ def test_open_confirmation_context_matches_challenge_material(monkeypatch) -> No
 
 
 def test_open_confirmation_context_rejects_mismatched_session_measurement(monkeypatch) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
         confirmation_target="llm.generate",
@@ -1588,7 +1597,7 @@ def test_open_confirmation_context_rejects_mismatched_session_measurement(monkey
 
 
 def test_resolve_confirmation_replay_uses_ta_derived_confirmation_material(monkeypatch) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
     )
@@ -1661,7 +1670,7 @@ def test_resolve_confirmation_replay_uses_ta_derived_confirmation_material(monke
 
 
 def test_resolve_confirmation_replay_rejects_canonical_overbudget_model(monkeypatch) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
     )
@@ -1704,7 +1713,7 @@ def test_resolve_confirmation_replay_rejects_canonical_overbudget_model(monkeypa
 def test_resolve_confirmation_replay_rejects_inconsistent_derived_decision_binding_digest(
     monkeypatch,
 ) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
     )
@@ -1773,7 +1782,7 @@ def test_resolve_confirmation_replay_rejects_inconsistent_derived_decision_bindi
 def test_resolve_confirmation_replay_keeps_verified_runtime_fields_while_using_ta_witness(
     monkeypatch,
 ) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
     )
@@ -1886,7 +1895,7 @@ def test_resolve_confirmation_replay_keeps_verified_runtime_fields_while_using_t
 def test_resolve_confirmation_replay_rejects_mismatched_confirmation_runtime_evidence(
     monkeypatch,
 ) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
     )
@@ -1942,7 +1951,7 @@ def test_resolve_confirmation_replay_rejects_mismatched_confirmation_runtime_evi
 def test_resolve_confirmation_replay_rejects_derived_execution_binding_not_bound_in_action_digest(
     monkeypatch,
 ) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
     )
@@ -2016,7 +2025,7 @@ def test_resolve_confirmation_replay_rejects_derived_execution_binding_not_bound
 
 
 def test_canonical_challenge_and_approval_share_material(monkeypatch) -> None:
-    settings = Settings(
+    settings = _settings(
         require_trusted_confirmation=True,
         endpoint_trust_level=EndpointTrustLevel.PUBLIC_CLOUD,
     )
@@ -2193,7 +2202,7 @@ def test_shared_buffer_challenge_and_approval_share_ta_bound_execution_binding(m
 
 
 def test_approve_confirmation_returns_token(monkeypatch) -> None:
-    settings = Settings()
+    settings = _settings()
     engine = FakeEngine(
         risk_level=RiskLevel.NORMAL,
         route=RouteDecision.FORWARD,
@@ -2249,7 +2258,7 @@ def test_approve_confirmation_returns_token(monkeypatch) -> None:
 
 
 def test_approve_confirmation_uses_confirmation_surface_projection(monkeypatch) -> None:
-    settings = Settings()
+    settings = _settings()
     engine = FakeEngine(
         risk_level=RiskLevel.NORMAL,
         route=RouteDecision.FORWARD,
@@ -2314,7 +2323,7 @@ def test_approve_confirmation_uses_confirmation_surface_projection(monkeypatch) 
 
 
 def test_approve_confirmation_uses_bound_runtime_evidence(monkeypatch) -> None:
-    settings = Settings()
+    settings = _settings()
     report = AttestationReport(
         state=AttestationState.VERIFIED,
         measurement="ab" * 32,
@@ -2358,7 +2367,7 @@ def test_approve_confirmation_uses_bound_runtime_evidence(monkeypatch) -> None:
 
 
 def test_approve_confirmation_rejects_mismatched_runtime_evidence(monkeypatch) -> None:
-    settings = Settings()
+    settings = _settings()
     engine = FakeEngine(
         risk_level=RiskLevel.NORMAL,
         route=RouteDecision.FORWARD,
@@ -2393,7 +2402,7 @@ def test_approve_confirmation_rejects_mismatched_runtime_evidence(monkeypatch) -
 
 
 def test_approve_confirmation_rejects_mismatched_display_hash(monkeypatch) -> None:
-    settings = Settings()
+    settings = _settings()
     engine = FakeEngine(
         risk_level=RiskLevel.NORMAL,
         route=RouteDecision.FORWARD,
@@ -2414,7 +2423,7 @@ def test_approve_confirmation_rejects_mismatched_display_hash(monkeypatch) -> No
 
 
 def test_approve_confirmation_rejects_mismatched_intent_binding_summary(monkeypatch) -> None:
-    settings = Settings()
+    settings = _settings()
     engine = FakeEngine(
         risk_level=RiskLevel.NORMAL,
         route=RouteDecision.FORWARD,
