@@ -1,44 +1,104 @@
-# Validation
+# 验证路径
 
-Validation 是这个仓库的主证明路径。建议先跑仓库级质量门，再跑默认高风险动作授权验证。
+validation 命令组是这个仓库的验证主线。公开文档里提到的命令，应该都能对上当前代码和当前证据面。
 
-## 推荐命令
+## 命令关系
 
-| 命令 | 证明什么 |
-|---|---|
-| `make check` | 代码、测试和默认 runtime bootstrap 一致 |
-| `make validate-control-plane` | 默认高风险动作授权主链可运行 |
-| `make validate-control-plane-live` | 隔离环境下的完整 replay 主链 |
-| `make validate-execution-evidence` | execution binding 和 compute evidence 一致 |
-| `make validate-threat-cases` | 负路径和篡改用例会被拒绝 |
-| `make check-security` | 把 shell、deps、sanitizer 和 validation 合并成一条更重的 gate |
+```text
+make check
+   │
+   └── make check-proof-path
+            ├── contracts
+            ├── proof-path tests
+            ├── canonical control plane live replay
+            ├── long structured intent dry-run
+            ├── execution evidence
+            └── shared-buffer lineage
 
-## 默认验证样例
+make check-security
+   ├── make check
+   ├── check-shell-scripts
+   ├── check-python-deps
+   ├── secure_engine sanitize
+   ├── valgrind-fresh（如果本机已安装）
+   ├── make validate-threat-cases
+   ├── make validate-control-plane
+   └── make validate-execution-evidence
+```
 
-仓库默认使用：
+## 命令说明
 
-- `sample_data/action_cases/canonical_high_risk_action_approval.json`
-- `sample_data/action_cases/long_structured_intent_approval.json`
+| 命令 | 覆盖面 |
+| --- | --- |
+| `make check` | 默认质量门 |
+| `make check-proof-path` | contracts、proof-path tests、live replay、long structured dry-run、execution evidence、shared-buffer lineage |
+| `make validate-control-plane` | 标准高风险批准流，默认 dry-run |
+| `make validate-control-plane-live` | 隔离环境里的完整 replay |
+| `make validate-execution-evidence` | execution evidence 对齐 |
+| `make validate-threat-cases` | 负路径和篡改路径 |
+| `make check-security` | `make check` 之外再跑 shell、依赖、sanitize、threat cases 和额外 validation |
 
-第一份样例覆盖 challenge / approve 主链。第二份样例锁定长度预算，确保较长的 `subject` 和 `egress.purpose` 仍然能走完整流程。
+`make check` 会覆盖 C build and test、Ruff、`mypy`、`lint-imports`、proof-path gate、pytest、code-size gate。
 
-## 最短验证路径
+`make validate-threat-cases` 不在 `make check` 里。它属于 `make check-security` 的扩展验证。
+
+## 验证 runtime 配置
+
+validation 脚本会把运行时拉到这组配置上：
+
+- `POLICY_ENGINE=tee`
+- `ENDPOINT_TRUST_LEVEL=public_cloud`
+- `REQUIRE_TRUSTED_CONFIRMATION=true`
+- `ENABLE_SECURE_INFERENCE_CLASSIFIER=true`
+- `ENABLE_CONFIRMATION_HELPER_SURFACES=true`
+- `CONFIRMATION_HELPER_LOCALHOST_ONLY=true`
+- `CONFIRMATION_API_AUTH_TOKEN=<显式值或随机值>`
+
+`backend/.env.example` 故意不打开 helper surfaces。helper 配置由 validation overlay 接管。
+
+## 最小验证路径
 
 ```bash
 make install
+cp backend/.env.example .env
+set -a
+. ./.env
+set +a
 make check
 make validate-control-plane
 ```
 
-说明：
+如果你想固定 helper token，先导出：
 
-- `make check` 会自动执行 `make setup-ta`
-- `make validate-control-plane` 会在需要时自动拉起 `mock_ta` 和 backend
-- 如果已有运行中的 backend 不符合默认验证 profile，脚本会直接报告 blocker
+```bash
+export CONFIRMATION_API_AUTH_TOKEN="local-proof-token"
+make validate-control-plane
+```
 
-## 手工 bring-up
+## 标准案例
 
-终端 A：
+当前公开 case 只有两条：
+
+- `sample_data/action_cases/canonical_high_risk_action_approval.json`
+  主案例，覆盖 challenge、approve、replay。
+
+- `sample_data/action_cases/long_structured_intent_approval.json`
+  边界案例，锁定 `subject` 和 `egress.purpose` 的预算。
+
+这两条 case 都固定了 trusted-side `intent_adjudication`，包括 `reason_codes` 和 `consistency_verdict`。
+
+## 证据检查
+
+| surface | 重点字段 |
+| --- | --- |
+| `/api/validation/runtime` | `canonical_validation_ready` |
+| `/api/attestation` | attestation_state、binding hash |
+| `/api/measurement-log` | runtime_generation、buffer_epoch |
+| `/api/components` | measurement、load epoch |
+
+## 手动启动
+
+先起 runtime：
 
 ```bash
 make build-ta
@@ -48,93 +108,37 @@ make setup-ta
   --verifier secure_engine/verifier
 ```
 
-终端 B：
+再起 backend：
 
 ```bash
 export POLICY_ENGINE="tee"
 export ENDPOINT_TRUST_LEVEL="public_cloud"
 export REQUIRE_TRUSTED_CONFIRMATION="true"
 export ENABLE_SECURE_INFERENCE_CLASSIFIER="true"
-export TA_SOCKET_PATH="/tmp/tagw_ta.sock"
-export TA_VERIFIER_DIR="secure_engine/verifier"
-export TA_REQUIRE_ATTESTATION_VERIFICATION="true"
-export CONFIRMATION_API_AUTH_TOKEN="trusted-ai-runtime-local"
-
+export ENABLE_CONFIRMATION_HELPER_SURFACES="true"
+export CONFIRMATION_HELPER_LOCALHOST_ONLY="true"
+export CONFIRMATION_API_AUTH_TOKEN="local-proof-token"
 bash scripts/runtime/run_backend.sh
 ```
 
-终端 C：
-
-```bash
-make validate-control-plane
-```
-
-## 重点观察的证据
-
-### `GET /api/attestation`
-
-建议确认：
-
-- `attestation_state`
-- `secure_runtime.ready`
-- `secure_runtime.binding_hash`
-- `secure_runtime.encoder_measurement`
-- `secure_runtime.head_measurement`
-- `secure_runtime.storage.state`
-
-### `GET /api/measurement-log`
-
-建议确认：
-
-- `pcr`
-- `events`
-- `runtime_generation`
-- `component_load_epoch`
-
-### `GET /api/components`
-
-建议确认：
-
-- `risk_encoder`
-- `risk_head`
-- `load_epoch`
-- `storage.state`
-
-## 默认授权流程会验证什么
-
-- blocked prompt 会被拒绝
-- 高风险动作会先进入 challenge-required path
-- challenge 会返回 session、binding digests 和 runtime evidence
-- approve 会返回 confirmation token 和 approval evidence
-- replay 会使用批准后的 token 继续执行
-
-## 常见失败
+## 常见阻塞
 
 ### secure inference artifacts 缺失
 
-检查：
+```bash
+./.venv/bin/python3 ai_engine/data/prepare_risk_dataset.py
+./.venv/bin/python3 ai_engine/training/train_risk_encoder_head.py
+./.venv/bin/python3 ai_engine/export/export_secure_inference_artifacts.py
+```
 
-- `artifacts/secure_inference/risk_encoder.json`
-- `artifacts/secure_inference/risk_head.bin`
+当前公开数据集规模是 `96` 条 train、`32` 条 eval。
 
-`make setup-ta` 需要把这两份文件 provision 到 `secure_storage/models/`。
+### runtime profile 漂移
 
-### 运行中的 backend 不是默认验证 profile
+如果 `/api/validation/runtime` 返回 blocker，先重新加载 `backend/.env.example`，或者直接让 validation 脚本自带运行时。
 
-脚本会检查 `/api/validation/runtime`。如果现有实例没有启用默认 tee profile 或 secure inference readiness 不满足条件，validator 会提示并拒绝直接复用。
-
-### 只想看完整 replay
-
-运行：
+### 只看完整回放
 
 ```bash
 make validate-control-plane-live
 ```
-
-这条命令会使用独立端口、独立 socket 和独立 runtime 目录。
-
-## 深一层的验证
-
-- 想看 compute evidence：运行 `make validate-execution-evidence`
-- 想看篡改和异常路径：运行 `make validate-threat-cases`
-- 想把所有重型 gate 串起来：运行 `make check-security`

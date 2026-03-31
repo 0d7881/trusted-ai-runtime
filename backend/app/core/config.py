@@ -40,25 +40,27 @@ class Settings(BaseSettings):
     audit_log_path: str = "logs/audit.jsonl"
 
     # Trust & policy engine
-    endpoint_trust_level: EndpointTrustLevel = EndpointTrustLevel.LOCAL
-    policy_engine: str = "python"
+    endpoint_trust_level: EndpointTrustLevel = EndpointTrustLevel.PUBLIC_CLOUD
+    policy_engine: str = "tee"
     native_lib_path: str = "secure_engine/build/libpolicy_core.so"
     ta_socket_path: str = DEFAULT_TA_SOCKET_PATH
     rules_config_path: str = "secure_engine/rules.json"
     force_redact_private_cloud: bool = False
-    require_trusted_confirmation: bool = False
+    require_trusted_confirmation: bool = True
     confirmation_target: str = "llm.generate"
     ta_verifier_dir: str = "secure_engine/verifier"
     ta_attestation_public_key_path: str = ""
     ta_require_attestation_verification: bool = True
     ta_evidence_type: str = "ed25519-local-quote"
     ta_socket_timeout_seconds: float = 5.0
-    confirmation_api_auth_token: str = "trusted-ai-runtime-local"  # noqa: S105
-    enable_secure_inference_classifier: bool = False
+    enable_confirmation_helper_surfaces: bool = False
+    confirmation_helper_localhost_only: bool = True
+    confirmation_api_auth_token: str = ""
+    enable_secure_inference_classifier: bool = True
     secure_inference_encoder_path: str = "artifacts/secure_inference/risk_encoder.json"
     secure_inference_head_source_path: str = "artifacts/secure_inference/risk_head.bin"
     secure_inference_head_storage_path: str = "secure_engine/secure_storage/models/risk_head.bin"
-    secure_inference_threshold: float = 0.65
+    secure_inference_threshold: float = 0.55
 
     # CORS
     cors_origins: list[str] = [
@@ -95,6 +97,13 @@ class Settings(BaseSettings):
     )
     @classmethod
     def normalize_optional_path_string(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            return v.strip()
+        return v
+
+    @field_validator("confirmation_api_auth_token", mode="before")
+    @classmethod
+    def normalize_confirmation_api_auth_token(cls, v: Any) -> Any:
         if isinstance(v, str):
             return v.strip()
         return v

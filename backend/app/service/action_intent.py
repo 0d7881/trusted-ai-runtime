@@ -16,18 +16,27 @@ from backend.app.core.action_intent import (
     IntentAdjudication,
     IntentAdjudicationReason,
     IntentBinding,
+    IntentConsistencyVerdict,
     IntentDataSensitivity,
     IntentSource,
+    PromptObservation,
+    PromptObservationLabel,
     TrustedIntentMaterial,
     build_intent_adjudication_digest,
 )
 from backend.app.core.types import RiskLevel
+from backend.app.service.prompt_observation import observe_prompt
 
 
 class TrustedIntentEngine(Protocol):
     def supports_trusted_intent_evaluation(self) -> bool: ...
 
-    def evaluate_action_intent(self, action_intent: ActionIntent) -> TrustedIntentMaterial: ...
+    def evaluate_action_intent(
+        self,
+        action_intent: ActionIntent,
+        *,
+        prompt_observation: PromptObservation | None = None,
+    ) -> TrustedIntentMaterial: ...
 
 
 def _normalize_text(value: str) -> str:
@@ -114,11 +123,98 @@ def _intent_reason_codes(normalized: ActionIntent) -> tuple[IntentAdjudicationRe
     return tuple(reasons)
 
 
-def build_intent_adjudication(action_intent: ActionIntent) -> IntentAdjudication:
+def _append_reason(
+    reasons: list[IntentAdjudicationReason],
+    reason: IntentAdjudicationReason,
+) -> None:
+    if reason not in reasons:
+        reasons.append(reason)
+
+
+def _declares_label(
+    labels: tuple[str, ...],
+    observation_label: PromptObservationLabel,
+) -> bool:
+    alias_map = {
+        PromptObservationLabel.CONTACT_EMAIL: {
+            "contact_email",
+            "email",
+            "email_address",
+            "recipient_email",
+        },
+        PromptObservationLabel.PHONE_NUMBER: {
+            "phone",
+            "phone_number",
+            "contact_phone",
+            "contact_phone_number",
+        },
+    }
+    return any(label in alias_map[observation_label] for label in labels)
+
+
+def _observed_reason_for_channel(egress_channel: EgressChannel) -> IntentAdjudicationReason:
+    if egress_channel == EgressChannel.PUBLIC_CLOUD_MODEL:
+        return IntentAdjudicationReason.OBSERVED_PUBLIC_CLOUD_EGRESS
+    if egress_channel == EgressChannel.EXTERNAL_RECIPIENT:
+        return IntentAdjudicationReason.OBSERVED_EXTERNAL_RECIPIENT
+    return IntentAdjudicationReason.OBSERVED_EXTERNAL_SYSTEM
+
+
+def _consistency_analysis(
+    normalized: ActionIntent,
+    prompt_observation: PromptObservation | None,
+) -> tuple[IntentConsistencyVerdict, tuple[IntentAdjudicationReason, ...]]:
+    reasons = list(_intent_reason_codes(normalized))
+    if prompt_observation is None:
+        return IntentConsistencyVerdict.INDETERMINATE, tuple(reasons)
+
+    mismatch = False
+    observed = False
+    for observed_label in prompt_observation.data_labels:
+        observed = True
+        if observed_label == PromptObservationLabel.CONTACT_EMAIL:
+            _append_reason(reasons, IntentAdjudicationReason.OBSERVED_CONTACT_EMAIL)
+            if not _declares_label(normalized.data_labels, observed_label):
+                _append_reason(reasons, IntentAdjudicationReason.MISSING_DECLARED_CONTACT_EMAIL)
+                mismatch = True
+            continue
+        _append_reason(reasons, IntentAdjudicationReason.OBSERVED_PHONE_NUMBER)
+        if not _declares_label(normalized.data_labels, observed_label):
+            _append_reason(reasons, IntentAdjudicationReason.MISSING_DECLARED_PHONE_NUMBER)
+            mismatch = True
+
+    observed_egress = prompt_observation.egress_channel
+    if observed_egress is not None:
+        observed = True
+        _append_reason(reasons, _observed_reason_for_channel(observed_egress))
+        declared_egress = normalized.egress.channel if normalized.egress is not None else None
+        if declared_egress is None:
+            _append_reason(reasons, IntentAdjudicationReason.MISSING_EGRESS_DECLARATION)
+            mismatch = True
+        elif declared_egress != observed_egress:
+            _append_reason(reasons, IntentAdjudicationReason.EGRESS_CHANNEL_MISMATCH)
+            mismatch = True
+
+    if mismatch:
+        return IntentConsistencyVerdict.MISMATCH, tuple(reasons)
+    if observed:
+        return IntentConsistencyVerdict.MATCH, tuple(reasons)
+    return IntentConsistencyVerdict.INDETERMINATE, tuple(reasons)
+
+
+def build_intent_adjudication(
+    action_intent: ActionIntent,
+    *,
+    prompt_observation: PromptObservation | None = None,
+) -> IntentAdjudication:
     """Build a stable trusted-side adjudication from structured intent."""
 
     normalized = normalize_action_intent(action_intent)
     egress_channel = normalized.egress.channel if normalized.egress is not None else None
+    consistency_verdict, reason_codes = _consistency_analysis(
+        normalized,
+        prompt_observation,
+    )
     intent_risk = RiskLevel.NORMAL
     if egress_channel in (
         EgressChannel.EXTERNAL_RECIPIENT,
@@ -137,12 +233,17 @@ def build_intent_adjudication(action_intent: ActionIntent) -> IntentAdjudication
             IntentDataSensitivity.DECLARED if normalized.data_labels else IntentDataSensitivity.NONE
         ),
         data_label_count=len(normalized.data_labels),
-        reason_codes=_intent_reason_codes(normalized),
+        reason_codes=reason_codes,
+        consistency_verdict=consistency_verdict,
         intent_risk=intent_risk,
     )
 
 
-def build_trusted_intent_material(action_intent: ActionIntent) -> TrustedIntentMaterial:
+def build_trusted_intent_material(
+    action_intent: ActionIntent,
+    *,
+    prompt_observation: PromptObservation | None = None,
+) -> TrustedIntentMaterial:
     """Build canonical trusted-side intent material from one structured action."""
 
     normalized = normalize_action_intent(action_intent)
@@ -152,7 +253,10 @@ def build_trusted_intent_material(action_intent: ActionIntent) -> TrustedIntentM
         action_intent_digest=build_action_intent_digest(normalized),
         egress_intent_digest=build_egress_intent_digest(normalized),
     )
-    intent_adjudication = build_intent_adjudication(normalized)
+    intent_adjudication = build_intent_adjudication(
+        normalized,
+        prompt_observation=prompt_observation,
+    )
     return TrustedIntentMaterial(
         intent_binding=intent_binding,
         intent_adjudication=intent_adjudication,
@@ -215,11 +319,30 @@ def build_intent_binding(
 def resolve_trusted_intent_material(
     engine: TrustedIntentEngine,
     action_intent: ActionIntent | None,
+    *,
+    prompt_observation: PromptObservation | None = None,
 ) -> TrustedIntentMaterial | None:
     """Resolve canonical intent material from the active engine or local fallback."""
 
     if action_intent is None:
         return None
     if engine.supports_trusted_intent_evaluation():
-        return engine.evaluate_action_intent(action_intent)
-    return build_trusted_intent_material(action_intent)
+        return engine.evaluate_action_intent(
+            action_intent,
+            prompt_observation=prompt_observation,
+        )
+    return build_trusted_intent_material(
+        action_intent,
+        prompt_observation=prompt_observation,
+    )
+
+
+def observe_prompt_for_action(
+    prompt: str,
+    action_intent: ActionIntent | None,
+) -> PromptObservation | None:
+    """Return prompt observation only when structured intent is present."""
+
+    if action_intent is None:
+        return None
+    return observe_prompt(prompt)

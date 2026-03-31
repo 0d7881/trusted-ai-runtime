@@ -18,7 +18,11 @@ from backend.app.core.execution_binding import (
     build_execution_binding_digest,
 )
 from backend.app.core.types import AttestationState, RiskLevel, RouteDecision
-from backend.app.policy.engine import AttestationReport, get_engine
+from backend.app.policy.engine import (
+    AttestationReport,
+    ConfirmationRuntimeEvidence,
+    get_engine,
+)
 from backend.app.service.action_intent import build_intent_binding
 from backend.app.service.confirmation_material import (
     ConfirmationMaterial,
@@ -31,11 +35,11 @@ from backend.app.service.confirmation_material import (
     open_confirmation_context,
 )
 from backend.app.service.confirmation_policy import (
-    PolicyEvaluation,
     SecureInferenceUnavailableError,
     evaluate_policy,
     requires_trusted_confirmation,
 )
+from backend.app.service.confirmation_policy_state import PolicyEvaluation
 from backend.app.service.confirmation_surface import (
     approve_result_payload_from_surface,
     challenge_result_payload_from_surface,
@@ -128,6 +132,28 @@ def _validated_execution_binding(
         msg = "TA returned inconsistent execution binding digest"
         raise RuntimeError(msg)
     return execution_binding, execution_binding_digest
+
+
+def _resolve_approval_intent_binding(
+    action_summary: str,
+    intent_binding: IntentBinding | None,
+) -> IntentBinding:
+    if intent_binding is not None and intent_binding.action_intent_summary != action_summary:
+        msg = "intent_binding.action_intent_summary does not match action_summary"
+        raise RuntimeError(msg)
+    return intent_binding or build_intent_binding(
+        action_summary,
+        action_intent=None,
+    )
+
+
+def _validate_runtime_evidence(
+    runtime_evidence: ConfirmationRuntimeEvidence,
+    runtime_binding_hash: str,
+) -> None:
+    if runtime_evidence.runtime_binding_hash != runtime_binding_hash:
+        msg = "Confirmation runtime evidence does not match approved runtime binding hash"
+        raise RuntimeError(msg)
 
 
 def _challenge_without_session(
@@ -254,14 +280,7 @@ def approve_confirmation(
     if build_display_hash(action_summary) != display_hash:
         msg = "display_hash does not match action_summary"
         raise RuntimeError(msg)
-    if intent_binding is not None and intent_binding.action_intent_summary != action_summary:
-        msg = "intent_binding.action_intent_summary does not match action_summary"
-        raise RuntimeError(msg)
-    resolved_intent_binding = intent_binding or build_intent_binding(
-        action_summary,
-        action_intent=None,
-    )
-
+    resolved_intent_binding = _resolve_approval_intent_binding(action_summary, intent_binding)
     engine = get_engine(settings)
     issued_confirmation = engine.issue_confirmation_token(
         session_id,
@@ -270,8 +289,8 @@ def approve_confirmation(
         action_summary,
         display_hash,
         runtime_binding_hash,
-        action_intent_digest=(resolved_intent_binding.action_intent_digest),
-        egress_intent_digest=(resolved_intent_binding.egress_intent_digest),
+        action_intent_digest=resolved_intent_binding.action_intent_digest,
+        egress_intent_digest=resolved_intent_binding.egress_intent_digest,
     )
     decision_binding, decision_binding_digest = _validated_decision_binding(
         issued_confirmation.decision_binding,
@@ -283,9 +302,7 @@ def approve_confirmation(
     )
     protected_compute_witness = ProtectedComputeWitness.from_execution_binding(execution_binding)
     runtime_evidence = engine.get_confirmation_runtime_evidence(runtime_binding_hash)
-    if runtime_evidence.runtime_binding_hash != runtime_binding_hash:
-        msg = "Confirmation runtime evidence does not match approved runtime binding hash"
-        raise RuntimeError(msg)
+    _validate_runtime_evidence(runtime_evidence, runtime_binding_hash)
     resolved_generation = approval_generation
     if resolved_generation is None:
         resolved_generation = execution_binding.runtime_generation

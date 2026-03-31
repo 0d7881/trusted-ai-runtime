@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from backend.app.core.action_intent import ActionIntent
 from backend.app.core.config import Settings
 from backend.app.policy.engine import PolicyEngine
+from backend.app.service.action_intent import observe_prompt_for_action
 from backend.app.service.chat_models import ConfirmationContext
 from backend.app.service.confirmation import (
     PolicyEvaluation,
@@ -70,6 +71,7 @@ def _derived_confirmation_material(
     model: str,
     settings: Settings,
     evaluation: PolicyEvaluation,
+    runtime_binding_hash: str,
     engine: PolicyEngine,
     *,
     action_intent: ActionIntent,
@@ -85,10 +87,11 @@ def _derived_confirmation_material(
     execution_binding_digest = resolve_execution_binding_digest(evaluation)
     derived_material = engine.derive_confirmation_material(
         settings.confirmation_target,
-        evaluation.runtime_binding_hash,
+        runtime_binding_hash,
         decision_binding=decision_binding,
         decision_binding_digest=build_decision_binding_digest(decision_binding),
         action_intent=action_intent,
+        prompt_observation=observe_prompt_for_action(prompt, action_intent),
         execution_binding_digest=execution_binding_digest,
         execution_input_hash=evaluation.execution_input_hash,
         execution_proof=evaluation.execution_proof,
@@ -101,7 +104,7 @@ def _derived_confirmation_material(
         derived_material.decision_binding,
         derived_material.decision_binding_digest,
         derived_material.intent_binding,
-        runtime_binding_hash=evaluation.runtime_binding_hash,
+        runtime_binding_hash=runtime_binding_hash,
         execution_binding=derived_material.execution_binding,
         execution_binding_digest=derived_material.execution_binding_digest,
         execution_lineage_digest=derived_material.execution_lineage_digest,
@@ -115,6 +118,7 @@ def _resolve_confirmation_material(
     model: str,
     settings: Settings,
     evaluation: PolicyEvaluation,
+    runtime_binding_hash: str,
     engine: PolicyEngine,
     *,
     action_intent: ActionIntent | None,
@@ -125,6 +129,7 @@ def _resolve_confirmation_material(
             model,
             settings,
             evaluation,
+            runtime_binding_hash,
             engine,
             action_intent=action_intent,
         )
@@ -170,11 +175,13 @@ def resolve_confirmation(
         )
     if not evaluation.runtime_binding_hash:
         return ConfirmationResolution(rejection_response=_CONFIRMATION_INVALID_RESPONSE)
+    runtime_binding_hash = evaluation.runtime_binding_hash
     material = _resolve_confirmation_material(
         prompt,
         model,
         settings,
         evaluation,
+        runtime_binding_hash,
         engine,
         action_intent=action_intent,
     )
@@ -184,15 +191,15 @@ def resolve_confirmation(
         material.action_digest,
         material.action_summary,
         material.display_hash,
-        evaluation.runtime_binding_hash,
+        runtime_binding_hash,
         confirmation_token,
         action_intent_digest=material.intent_binding.action_intent_digest,
         egress_intent_digest=material.intent_binding.egress_intent_digest,
     )
     if not confirmation_bound:
         return ConfirmationResolution(rejection_response=_CONFIRMATION_INVALID_RESPONSE)
-    runtime_evidence = engine.get_confirmation_runtime_evidence(evaluation.runtime_binding_hash)
-    if runtime_evidence.runtime_binding_hash != evaluation.runtime_binding_hash:
+    runtime_evidence = engine.get_confirmation_runtime_evidence(runtime_binding_hash)
+    if runtime_evidence.runtime_binding_hash != runtime_binding_hash:
         msg = "Confirmation runtime evidence does not match verified runtime binding hash"
         raise RuntimeError(msg)
     return ConfirmationResolution(

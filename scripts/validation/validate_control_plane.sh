@@ -13,7 +13,6 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(dirname "$(dirname "$SCRIPT_DIR")")"
 
 cd "$PROJECT_ROOT"
-CONFIRMATION_AUTH_TOKEN="${CONFIRMATION_AUTH_TOKEN:-${CONFIRMATION_API_AUTH_TOKEN:-trusted-ai-runtime-local}}"
 CASE_FILE="${CASE_FILE:-sample_data/action_cases/canonical_high_risk_action_approval.json}"
 DRY_RUN=false
 QUIET=false
@@ -68,6 +67,9 @@ done
 . "$SCRIPT_DIR/lib/control_plane_confirmation_steps.sh"
 # shellcheck source=scripts/validation/lib/control_plane_replay_steps.sh
 . "$SCRIPT_DIR/lib/control_plane_replay_steps.sh"
+
+CONFIRMATION_API_AUTH_TOKEN="$(validation_confirmation_api_auth_token)"
+export CONFIRMATION_API_AUTH_TOKEN
 
 BASE_URL="$(normalize_nonblank "${BACKEND_URL:-}" "http://127.0.0.1:8000")"
 BACKEND_LOGFILE="$(normalize_nonblank "${VALIDATION_BACKEND_LOGFILE:-}" "logs/validate_backend.log")"

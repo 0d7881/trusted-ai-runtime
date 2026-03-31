@@ -1,80 +1,56 @@
 # Secure Engine
 
-`secure_engine/` 是仓库里的 C 侧 Secure World runtime simulator。
-这里承载 trusted-side policy、confirmation、measurement、artifact lifecycle 和窄 secure inference slice。
+`secure_engine/` 是仓库里的 C 侧 runtime simulator。它负责 trusted-side confirmation、measurement、artifact lifecycle 和 prompt-bound secure inference。
 
 ## 构建与测试
 
 ```bash
-make
-make mock-ta
-make test
-make valgrind
-make clean
+make -C secure_engine
+make -C secure_engine mock-ta
+make -C secure_engine test
 ```
 
-## 目录说明
+## 目录
 
-| 路径 | 作用 |
-|---|---|
-| `src/runtime/` | runtime loop、socket protocol、server |
-| `src/handlers/` | policy、confirmation、evidence、inference、storage handlers |
-| `src/evidence/` | measurement log、component registry、session manager |
-| `src/inference/` | risk encoder、risk head、shared-memory registry |
-| `src/artifacts/` | protected artifact parsing 和 transaction helpers |
-| `src/storage/` | sealed state、runtime state、witness coordination |
-| `src/platform/` | crypto、sandbox、securec shim、CA bridge |
-| `tests/` | C unit tests |
-| `vendor/` | `cJSON` 和许可证 |
+| 目录 | 职责 |
+| --- | --- |
+| `src/runtime` | runtime loop、socket protocol |
+| `src/handlers` | confirmation、evidence、inference |
+| `src/evidence` | measurement log、component registry |
+| `src/inference` | encoder、risk head、buffer registry |
+| `src/artifacts` | artifact 解析和事务处理 |
+| `src/storage` | sealed state、runtime witness |
+| `src/platform` | crypto、sandbox、transport shim |
+| `tests` | C tests |
 
-## 构建产物
+## 对外输出
 
-| 产物 | 说明 |
-|---|---|
-| `build/mock_ta` | runtime simulator 主程序 |
-| `build/libpolicy_core.so` | native policy path 使用的共享库 |
-| `build/libca_client.so` | CA-TA bridge helper |
+| 输出 | 对外位置 |
+| --- | --- |
+| runtime generation | `/api/attestation`、confirmation |
+| binding hash | `/api/attestation`、confirmation |
+| component measurement | `/api/components` |
+| ordered measurement events | `/api/measurement-log` |
+| approval evidence | confirmation APIs |
 
-## Measurement points
+## 本地 runtime material
 
-runtime 会把下面这些对象纳入可观察状态：
+- `secure_storage/`
+  root key、attestation key、rules、模型文件。
 
-- runtime binary
-- `rules.json`
-- `risk_encoder.json`
-- `risk_head.bin`
-- artifact provision / revoke
-- component load / unload
-- shared buffer register / bind / consume / zeroize / release
+- `verifier/`
+  verifier public key 和 runtime witness。
 
-这些变化会体现在：
+- `build/`
+  `mock_ta`、`libpolicy_core.so` 等编译产物。
 
-- `/api/attestation`
-- `/api/measurement-log`
-- `/api/components`
+`make setup-ta` 会同步这些目录里的必要 material。
 
-## Runtime 目录
+## 当前边界
 
-| 路径 | 说明 |
-|---|---|
-| `secure_storage/` | root key、attestation key、rules、provisioned artifacts |
-| `verifier/` | public key、runtime witness |
-| `build/` | 编译产物 |
-
-`make setup-ta` 会准备 `secure_storage/` 和 `verifier/`。这两个目录默认不提交到 Git。
-
-## 这部分代码负责什么
-
-- trusted-side classify / redact
-- confirmation session 和 token issuance
-- runtime measurement 和 component view
-- sealed state 与 runtime witness
-- prompt-bound secure inference
-- shared buffer lifecycle
-
-## 这部分代码不承诺什么
-
-- 硬件隔离
-- secure monitor 或 secure kernel
-- 通用 Secure World 模型托管环境
-- 设备级 remote attestation
+- 这里运行的是用户态 runtime simulator；硬件 TEE 不在当前公开实现范围内。
+- attestation 使用本地 verifier material。
+- sandbox 是可选路径，当前实现用的是 Linux seccomp + namespace。
+- sandbox 代码按 `x86_64` 架构写。
+- `scripts/runtime/manage_ta.sh` 在 WSL 下会为了兼容性默认不启用 sandbox。
+- 当前 secure inference 只覆盖 prompt-bound encoder 和小型 risk head 这条执行链。

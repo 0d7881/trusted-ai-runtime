@@ -13,6 +13,8 @@ from backend.app.policy.engine import PolicyEngine, get_engine
 from backend.app.service.chat_audit import log_chat_event
 from backend.app.service.chat_confirmation import ConfirmationResolution, resolve_confirmation
 from backend.app.service.chat_execution import (
+    GovernedResponse,
+    PreparedPrompt,
     generate_model_response,
     govern_output,
     prepare_prompt,
@@ -242,9 +244,6 @@ async def _execute_allowed_chat(
     action_intent: ActionIntent | None,
     start: float,
 ) -> PipelineResult:
-    prepared_prompt = prepare_prompt(prompt, evaluation.route, engine)
-    response_text = await generate_model_response(prepared_prompt.llm_prompt, model, settings)
-    governed = govern_output(response_text, prompt, engine)
     audit_material = _resolve_audit_material(
         prompt,
         model,
@@ -253,14 +252,68 @@ async def _execute_allowed_chat(
         action_intent=action_intent,
         confirmation_context=confirmation.confirmation_context,
     )
+    prepared_prompt, governed = await _run_allowed_chat(
+        prompt,
+        model,
+        settings,
+        evaluation,
+        engine,
+    )
+    await _log_allowed_chat(
+        settings,
+        engine,
+        request_id,
+        prompt,
+        model,
+        evaluation,
+        audit_material,
+        prepared_prompt.redaction_applied,
+        start,
+    )
+    return _build_allowed_chat_result(
+        evaluation,
+        confirmation,
+        audit_material,
+        prepared_prompt.redaction_applied,
+        prepared_prompt.redaction_count,
+        prepared_prompt.redacted_types,
+        governed.output_filtered,
+        governed.output_risk,
+        governed.output_action,
+        governed.response_text,
+    )
 
+
+async def _run_allowed_chat(
+    prompt: str,
+    model: str,
+    settings: Settings,
+    evaluation: PolicyEvaluation,
+    engine: PolicyEngine,
+) -> tuple[PreparedPrompt, GovernedResponse]:
+    prepared_prompt = prepare_prompt(prompt, evaluation.route, engine)
+    response_text = await generate_model_response(prepared_prompt.llm_prompt, model, settings)
+    return prepared_prompt, govern_output(response_text, prompt, engine)
+
+
+async def _log_allowed_chat(
+    settings: Settings,
+    engine: PolicyEngine,
+    request_id: str,
+    prompt: str,
+    model: str,
+    evaluation: PolicyEvaluation,
+    audit_material: ConfirmationMaterial,
+    redaction_applied: bool,
+    start: float,
+) -> None:
     await log_chat_event(
         settings,
         engine,
         request_id,
         evaluation.risk_level,
         evaluation.route,
-        prepared_prompt.redaction_applied,
+        redaction_applied,
         model,
         (time.monotonic() - start) * 1000,
         prompt,
@@ -274,17 +327,30 @@ async def _execute_allowed_chat(
         intent_adjudication_digest=audit_material.intent_adjudication_digest,
     )
 
+
+def _build_allowed_chat_result(
+    evaluation: PolicyEvaluation,
+    confirmation: ConfirmationResolution,
+    audit_material: ConfirmationMaterial,
+    redaction_applied: bool,
+    redaction_count: int,
+    redacted_types: tuple[str, ...],
+    output_filtered: bool,
+    output_risk: RiskLevel,
+    output_action: OutputAction,
+    response_text: str,
+) -> PipelineResult:
     return _build_result(
         evaluation,
         route=evaluation.route,
         risk_level=evaluation.risk_level,
-        response=governed.response_text,
-        redaction_applied=prepared_prompt.redaction_applied,
-        redaction_count=prepared_prompt.redaction_count,
-        redacted_types=prepared_prompt.redacted_types,
-        output_filtered=governed.output_filtered,
-        output_risk=governed.output_risk,
-        output_action=governed.output_action,
+        response=response_text,
+        redaction_applied=redaction_applied,
+        redaction_count=redaction_count,
+        redacted_types=redacted_types,
+        output_filtered=output_filtered,
+        output_risk=output_risk,
+        output_action=output_action,
         confirmation_bound=confirmation.confirmation_bound,
         confirmation_display_bound=confirmation.confirmation_display_bound,
         approval_generation=_resolve_approval_generation(

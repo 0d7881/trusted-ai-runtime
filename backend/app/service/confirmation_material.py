@@ -31,7 +31,7 @@ from backend.app.service.confirmation_material_contracts import (
     protected_compute_witness_for_material as _protected_compute_witness_for_material,
 )
 from backend.app.service.confirmation_material_contracts import (
-    session_bound_confirmation_material as _session_bound_confirmation_material,
+    resolve_session_bound_execution_lineage_digest as _resolve_session_lineage_digest_impl,
 )
 from backend.app.service.confirmation_material_contracts import (
     validated_confirmation_material as _validated_confirmation_material,
@@ -45,6 +45,14 @@ from backend.app.service.confirmation_material_helpers import (
     build_validated_decision_binding,
     resolve_execution_binding_digest,
     resolve_intent_binding,
+)
+from backend.app.service.confirmation_material_session import (
+    confirmation_runtime_evidence_from_session,
+    open_legacy_confirmation_session,
+    open_structured_confirmation_session,
+)
+from backend.app.service.confirmation_material_session import (
+    session_bound_confirmation_material as _session_bound_confirmation_material_impl,
 )
 
 
@@ -110,7 +118,6 @@ def confirmation_material_from_session(
     target: str,
 ) -> ConfirmationMaterial:
     """Build confirmation material from TA-issued session evidence."""
-
     if (
         session.action_digest is None
         or session.action_summary is None
@@ -277,24 +284,23 @@ def confirmation_material_from_context(
 def _confirmation_runtime_evidence_from_session(
     session: ConfirmationSession,
 ) -> ConfirmationRuntimeEvidence:
-    if session.runtime_binding_hash is None:
-        msg = "TA did not return canonical runtime binding hash"
-        raise RuntimeError(msg)
-    session_measurement = session.measurement
-    attestation_measurement = session.attestation.measurement
-    if (
-        session_measurement is not None
-        and attestation_measurement is not None
-        and session_measurement != attestation_measurement
-    ):
-        msg = "Session measurement does not match bound attestation evidence"
-        raise RuntimeError(msg)
-    return ConfirmationRuntimeEvidence(
-        attestation_state=session.attestation.state,
-        runtime_binding_hash=session.runtime_binding_hash,
-        measurement=session_measurement or attestation_measurement,
-        evidence_type=session.attestation.evidence_type,
-    )
+    return confirmation_runtime_evidence_from_session(session)
+
+
+def _resolve_session_bound_execution_lineage_digest(
+    material: ConfirmationMaterial,
+    session: ConfirmationSession,
+) -> str | None:
+    return _resolve_session_lineage_digest_impl(material, session)
+
+
+def _session_bound_confirmation_material(
+    material: ConfirmationMaterial,
+    session: ConfirmationSession,
+) -> ConfirmationMaterial:
+    if material.execution_binding is not None:
+        _resolve_session_bound_execution_lineage_digest(material, session)
+    return _session_bound_confirmation_material_impl(material, session)
 
 
 def open_confirmation_context(
@@ -311,62 +317,39 @@ def open_confirmation_context(
     """Open a Secure World session and return its confirmation context."""
     action_target = target or settings.confirmation_target
     execution_binding_digest = resolve_execution_binding_digest(evaluation)
-    decision_binding = build_validated_decision_binding(
-        prompt,
-        model,
-        action_target,
-        evaluation.route,
-        evaluation.risk_source,
-        settings.endpoint_trust_level,
-    )
-    decision_binding_digest = build_decision_binding_digest(decision_binding)
     if action_intent is not None and engine.supports_trusted_confirmation_material():
-        session = engine.open_confirmation_session(
+        decision_binding = build_validated_decision_binding(
+            prompt,
+            model,
+            action_target,
+            evaluation.route,
+            evaluation.risk_source,
+            settings.endpoint_trust_level,
+        )
+        session, material = open_structured_confirmation_session(
+            engine,
             request_id,
             action_target,
-            ("confirm", "invoke"),
-            decision_binding=decision_binding,
-            decision_binding_digest=decision_binding_digest,
+            prompt,
+            evaluation,
             action_intent=action_intent,
-            runtime_binding_hash=evaluation.runtime_binding_hash,
+            decision_binding=decision_binding,
+            decision_binding_digest=build_decision_binding_digest(decision_binding),
             execution_binding_digest=execution_binding_digest,
-            execution_input_hash=evaluation.execution_input_hash,
-            execution_proof=evaluation.execution_proof,
-        )
-        material = _session_bound_confirmation_material(
-            confirmation_material_from_session(session, target=action_target),
-            session,
+            confirmation_material_from_session=confirmation_material_from_session,
         )
     else:
-        material = build_confirmation_session_material(
+        session, material = open_legacy_confirmation_session(
+            engine,
+            request_id,
             prompt,
             model,
             settings,
             evaluation,
-            target=action_target,
-            action_intent=action_intent,
-        )
-        session = engine.open_confirmation_session(
-            request_id,
-            material.target,
-            ("confirm", "invoke"),
-            action_digest=material.action_digest,
-            action_summary=material.action_summary,
-            display_hash=material.display_hash,
-            decision_binding=material.decision_binding,
-            decision_binding_digest=material.decision_binding_digest,
-            runtime_binding_hash=evaluation.runtime_binding_hash,
-            action_intent_digest=material.intent_binding.action_intent_digest,
-            egress_intent_digest=material.intent_binding.egress_intent_digest,
-            intent_adjudication=material.intent_adjudication,
-            intent_adjudication_digest=material.intent_adjudication_digest,
-            execution_binding_digest=execution_binding_digest,
-            execution_input_hash=evaluation.execution_input_hash,
-            execution_proof=evaluation.execution_proof,
-        )
-        material = _session_bound_confirmation_material(
-            material,
-            session,
+            action_target,
+            action_intent,
+            execution_binding_digest,
+            build_confirmation_session_material=build_confirmation_session_material,
         )
     runtime_evidence = _confirmation_runtime_evidence_from_session(session)
     return build_confirmation_context(

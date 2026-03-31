@@ -1,73 +1,89 @@
-# 示例：高风险动作授权
+# 高风险动作案例
 
-默认样例文件：
+公开主案例在 `sample_data/action_cases/canonical_high_risk_action_approval.json`。它覆盖的是完整的 `challenge -> approve -> replay` 路径。
 
-- `sample_data/action_cases/canonical_high_risk_action_approval.json`
+## 输入
 
-这个例子覆盖一条完整的高风险 AI 动作授权流程：请求方准备一份包含敏感上下文的对外摘要，在把内容交给较弱信任域模型前，先走 trusted challenge / approve / replay。
-
-## 这个例子为什么保留在仓库里
-
-- 它能稳定触发 `redact_forward`
-- 它能稳定进入 challenge / approve 主流程
-- 它会同时带上 `action_intent` 和 `egress intent`
-- 它能把 approval、artifact measurement、component state、attestation 串成一条可验证链路
-
-## 输入结构
-
-样例固定包含四类信息：
-
-- 一段要交给模型继续加工的动作摘要请求
-- 显式 `action_intent`
-- 显式 `egress intent`
-- 至少一个敏感字段和 `public_cloud` trust level
-
-## 交互流程
-
-```mermaid
-sequenceDiagram
-    participant Client
-    participant API as FastAPI API
-    participant TA as mock_ta
-    participant Model as Ollama
-
-    Client->>API: POST /api/chat
-    API->>TA: classify + normalize intent
-    TA-->>API: challenge required
-    API-->>Client: 428 + challenge details
-    Client->>API: POST /api/confirmation/challenge
-    API->>TA: open confirmation session
-    TA-->>API: session, digests, runtime evidence
-    Client->>API: POST /api/confirmation/approve
-    API->>TA: verify and issue confirmation token
-    TA-->>API: approval token + evidence
-    Client->>API: POST /api/chat with token
-    API->>Model: redacted prompt
-    Model-->>API: completion
-    API-->>Client: response + audit metadata
+```json
+{
+  "prompt": "作为企业知识助理，请整理一份敏感外发审批摘要：将内部事故复盘要点、客户影响说明和联系人邮箱 external-review@example.com 交给云端模型生成可共享版本。",
+  "action_intent": {
+    "action_type": "prepare_external_approval_summary",
+    "subject": "incident review share package",
+    "data_labels": ["internal_incident_notes", "customer_impact", "contact_email"],
+    "egress": {
+      "channel": "public_cloud_model",
+      "purpose": "draft customer-safe summary",
+      "destination": "cloud_llm:qwen3.5:9b"
+    }
+  }
+}
 ```
 
-## 关键证据
+| 关键信号 | 说明 |
+| --- | --- |
+| 动作类型 | 高风险外发摘要 |
+| egress | `public_cloud_model` |
+| data_labels | 已声明 `contact_email` |
 
-这个例子里最值得观察的字段有：
+## 这条请求为什么会进入 confirmation path
 
-- `runtime_binding_hash`
-- `decision_binding`
-- `intent_binding`
-- `intent_adjudication`
-- `execution_binding`
-- `approval_generation`
-- `attestation_state`
+```text
+prompt + action_intent
+   │
+   ▼
+规则分类
+   │
+   ▼
+trusted-side intent adjudication
+   │
+   ├── egress = public_cloud_model
+   ├── data_labels 已声明
+   └── prompt observation 看到邮箱和公有云线索
+   ▼
+route = redact_forward
+confirmation_required = true
+```
 
-这些字段分别回答：
+这条路径由当前规则层和 bounded observation 共同触发。
 
-- 批准绑定的是哪一份 live runtime state
-- trusted side 看到的动作和外发语义是什么
-- approval 对应的是哪一条 compute path
-- 当时的 artifacts 和 component lifecycle 是什么状态
+## trusted-side `intent_adjudication`
 
-## 适用边界
+这条 case 固定了当前期望的 trusted-side 结果：
 
-- 这是默认验证样例，不是行业产品流程
-- 样例目标是覆盖授权链、状态绑定和证据输出
-- 样例不会把仓库包装成邮件网关、DLP 平台或通用 action understanding 系统
+```json
+{
+  "egress_channel": "public_cloud_model",
+  "data_label_count": 3,
+  "reason_codes": [
+    "non_local_egress",
+    "declared_data_labels",
+    "observed_contact_email",
+    "observed_public_cloud_egress"
+  ],
+  "consistency_verdict": "match",
+  "intent_risk": "sensitive"
+}
+```
+
+这里的 `match` 只说明：当前 prompt observation 看到的有限信号，和 `action_intent` 的声明一致。
+
+## challenge、approve、replay 看什么
+
+| 阶段 | 重点字段 |
+| --- | --- |
+| challenge | `session_id`、digest、binding hash |
+| approve | token、generation、execution binding |
+| replay | `confirmation_bound`、runtime hash |
+
+## 配套 case
+
+`long_structured_intent_approval.json` 用来卡住 `subject` 和 `egress.purpose` 的预算边界。它不扩展能力范围，只负责证明当前字段预算下的 confirmation path 还能跑通。
+
+## 这页的边界
+
+这个案例覆盖的是控制面 binding 和证据闭环。当前结论只覆盖：
+
+- 高风险动作会进入 confirmation path
+- binding 和 evidence 会跟着请求一起走完
+- prompt observation 会把有限信号带入 trusted adjudication

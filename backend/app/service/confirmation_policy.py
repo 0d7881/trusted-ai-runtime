@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
 
-from backend.app.core.action_intent import ActionIntent, IntentAdjudication, IntentBinding
+from backend.app.core.action_intent import (
+    ActionIntent,
+    IntentAdjudication,
+    IntentBinding,
+    IntentConsistencyVerdict,
+)
 from backend.app.core.config import Settings
 from backend.app.core.execution_binding import (
     ExecutionBinding,
@@ -17,16 +21,15 @@ from backend.app.core.execution_binding import (
 from backend.app.core.types import (
     EndpointTrustLevel,
     RiskLevel,
-    RiskSource,
-    RouteDecision,
 )
 from backend.app.policy.engine import (
-    AttestationReport,
     PolicyEngine,
     SecureInferenceDecision,
-    SecureInferenceStatus,
 )
-from backend.app.service.action_intent import resolve_trusted_intent_material
+from backend.app.service.action_intent import (
+    observe_prompt_for_action,
+    resolve_trusted_intent_material,
+)
 from backend.app.service.confirmation_policy_runtime import (
     _attestation_gate_error,
     _confirmation_binding_error,
@@ -37,63 +40,16 @@ from backend.app.service.confirmation_policy_runtime import (
     _secure_inference_replay_mismatch,
     _should_request_execution_proof,
 )
+from backend.app.service.confirmation_policy_state import (
+    PolicyEvaluation,
+    PolicyRuntimeState,
+    build_policy_evaluation,
+    initial_policy_runtime_state,
+)
 
 
 class SecureInferenceUnavailableError(RuntimeError):
     """Raised when secure inference is required but unavailable."""
-
-
-@dataclass(frozen=True)
-class PolicyEvaluation:
-    """Consolidated routing and confirmation decision."""
-
-    risk_level: RiskLevel
-    route: RouteDecision
-    confirmation_required: bool
-    secure_inference_applied: bool = False
-    secure_inference_label: RiskLevel | None = None
-    secure_inference_score: float | None = None
-    risk_source: RiskSource = RiskSource.RULES
-    secure_inference_encoder_measurement: str | None = None
-    secure_inference_head_measurement: str | None = None
-    secure_inference_generation: int | None = None
-    approval_generation: int | None = None
-    runtime_binding_hash: str | None = None
-    execution_binding: ExecutionBinding | None = None
-    execution_binding_digest: str | None = None
-    execution_input_hash: str | None = None
-    execution_proof: str | None = None
-    protected_compute_witness: ProtectedComputeWitness | None = None
-    intent_binding: IntentBinding | None = None
-    intent_adjudication: IntentAdjudication | None = None
-    intent_adjudication_digest: str | None = None
-
-
-@dataclass
-class _PolicyRuntimeState:
-    risk_level: RiskLevel
-    confirmation_capable: bool
-    intent_promoted: bool = False
-    secure_inference_applied: bool = False
-    secure_inference_label: RiskLevel | None = None
-    secure_inference_score: float | None = None
-    secure_inference_encoder_measurement: str | None = None
-    secure_inference_head_measurement: str | None = None
-    secure_inference_generation: int | None = None
-    approval_generation: int | None = None
-    runtime_binding_hash: str | None = None
-    execution_binding: ExecutionBinding | None = None
-    execution_binding_digest: str | None = None
-    execution_input_hash: str | None = None
-    execution_proof: str | None = None
-    protected_compute_witness: ProtectedComputeWitness | None = None
-    secure_decision: SecureInferenceDecision | None = None
-    runtime_status: SecureInferenceStatus | None = None
-    attestation_report: AttestationReport | None = None
-    risk_source: RiskSource = RiskSource.RULES
-    intent_binding: IntentBinding | None = None
-    intent_adjudication: IntentAdjudication | None = None
-    intent_adjudication_digest: str | None = None
 
 
 def _initial_policy_runtime_state(
@@ -103,20 +59,10 @@ def _initial_policy_runtime_state(
     intent_binding: IntentBinding | None,
     intent_adjudication: IntentAdjudication | None,
     intent_adjudication_digest: str | None,
-) -> _PolicyRuntimeState:
-    risk_level = classification_risk
-    intent_promoted = False
-    if (
-        risk_level == RiskLevel.NORMAL
-        and intent_adjudication is not None
-        and intent_adjudication.intent_risk == RiskLevel.SENSITIVE
-    ):
-        risk_level = RiskLevel.SENSITIVE
-        intent_promoted = True
-    return _PolicyRuntimeState(
-        risk_level=risk_level,
+) -> PolicyRuntimeState:
+    return initial_policy_runtime_state(
+        classification_risk,
         confirmation_capable=confirmation_capable,
-        intent_promoted=intent_promoted,
         intent_binding=intent_binding,
         intent_adjudication=intent_adjudication,
         intent_adjudication_digest=intent_adjudication_digest,
@@ -124,7 +70,7 @@ def _initial_policy_runtime_state(
 
 
 def _refresh_runtime_gate_state(
-    state: _PolicyRuntimeState,
+    state: PolicyRuntimeState,
     engine: PolicyEngine,
     *,
     prompt_path: bool = False,
@@ -140,7 +86,7 @@ def _refresh_runtime_gate_state(
 
 
 def _require_confirmation_runtime_gate(
-    state: _PolicyRuntimeState,
+    state: PolicyRuntimeState,
     settings: Settings,
     engine: PolicyEngine,
     *,
@@ -179,7 +125,7 @@ def _require_confirmation_runtime_gate(
 
 
 def _prime_approval_only_binding(
-    state: _PolicyRuntimeState,
+    state: PolicyRuntimeState,
     engine: PolicyEngine,
 ) -> None:
     if not state.confirmation_capable:
@@ -197,7 +143,7 @@ def _prime_approval_only_binding(
 
 
 def _record_secure_inference_decision(
-    state: _PolicyRuntimeState,
+    state: PolicyRuntimeState,
     decision: SecureInferenceDecision,
     *,
     authoritative_execution_binding: ExecutionBinding | None,
@@ -240,7 +186,7 @@ def _record_secure_inference_decision(
 
 
 def _refresh_secure_inference_runtime(
-    state: _PolicyRuntimeState,
+    state: PolicyRuntimeState,
     settings: Settings,
     engine: PolicyEngine,
     *,
@@ -262,7 +208,7 @@ def _refresh_secure_inference_runtime(
 
 
 def _apply_prompt_secure_inference(
-    state: _PolicyRuntimeState,
+    state: PolicyRuntimeState,
     prompt: str,
     settings: Settings,
     engine: PolicyEngine,
@@ -322,7 +268,7 @@ def _apply_prompt_secure_inference(
 
 
 def _ensure_confirmation_binding_runtime(
-    state: _PolicyRuntimeState,
+    state: PolicyRuntimeState,
     prompt: str,
     settings: Settings,
     engine: PolicyEngine,
@@ -370,43 +316,18 @@ def _ensure_confirmation_binding_runtime(
         )
 
 
-def _build_policy_evaluation(
-    state: _PolicyRuntimeState,
-    *,
-    route: RouteDecision,
-    confirmation_required: bool,
-) -> PolicyEvaluation:
-    return PolicyEvaluation(
-        risk_level=state.risk_level,
-        route=route,
-        confirmation_required=confirmation_required,
-        secure_inference_applied=state.secure_inference_applied,
-        secure_inference_label=state.secure_inference_label,
-        secure_inference_score=state.secure_inference_score,
-        risk_source=state.risk_source,
-        secure_inference_encoder_measurement=state.secure_inference_encoder_measurement,
-        secure_inference_head_measurement=state.secure_inference_head_measurement,
-        secure_inference_generation=state.secure_inference_generation,
-        approval_generation=state.approval_generation,
-        runtime_binding_hash=state.runtime_binding_hash,
-        execution_binding=state.execution_binding,
-        execution_binding_digest=state.execution_binding_digest,
-        execution_input_hash=state.execution_input_hash,
-        execution_proof=state.execution_proof,
-        protected_compute_witness=state.protected_compute_witness,
-        intent_binding=state.intent_binding,
-        intent_adjudication=state.intent_adjudication,
-        intent_adjudication_digest=state.intent_adjudication_digest,
-    )
-
-
 def _build_policy_runtime_state(
+    prompt: str,
     classification_risk: RiskLevel,
     engine: PolicyEngine,
     *,
     action_intent: ActionIntent | None,
-) -> _PolicyRuntimeState:
-    trusted_intent_material = resolve_trusted_intent_material(engine, action_intent)
+) -> PolicyRuntimeState:
+    trusted_intent_material = resolve_trusted_intent_material(
+        engine,
+        action_intent,
+        prompt_observation=observe_prompt_for_action(prompt, action_intent),
+    )
     return _initial_policy_runtime_state(
         classification_risk,
         confirmation_capable=engine.supports_trusted_confirmation(),
@@ -436,6 +357,7 @@ def evaluate_policy(
     """Evaluate routing and confirmation requirements for one prompt."""
     classification = engine.classify(prompt)
     state = _build_policy_runtime_state(
+        prompt,
         classification.risk_level,
         engine,
         action_intent=action_intent,
@@ -467,6 +389,11 @@ def evaluate_policy(
         settings.endpoint_trust_level,
         settings.require_trusted_confirmation,
     )
+    if (
+        state.intent_adjudication is not None
+        and state.intent_adjudication.consistency_verdict == IntentConsistencyVerdict.MISMATCH
+    ):
+        confirmation_required = True
     if confirmation_required and state.confirmation_capable:
         _ensure_confirmation_binding_runtime(
             state,
@@ -475,7 +402,7 @@ def evaluate_policy(
             engine,
             apply_secure_decision,
         )
-    return _build_policy_evaluation(
+    return build_policy_evaluation(
         state,
         route=route,
         confirmation_required=confirmation_required,

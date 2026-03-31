@@ -45,6 +45,14 @@ typedef struct {
     NormalizedEgress egress;
 } NormalizedIntent;
 
+typedef struct {
+    int present;
+    int observed_contact_email;
+    int observed_phone_number;
+    EgressKind egress_kind;
+    const char *egress_channel_name;
+} PromptObservation;
+
 static void secure_free_string(char **value) {
     if (!value || !*value) return;
     crypto_secure_clear(*value, strlen(*value) + 1);
@@ -243,29 +251,6 @@ static const char *intent_risk_name(EgressKind kind, size_t data_label_count) {
     return "normal";
 }
 
-static const char *reason_code_name(EgressKind kind, size_t index, size_t data_label_count) {
-    if (index == 0 && kind != EGRESS_KIND_NONE && kind != EGRESS_KIND_LOCAL_MODEL) {
-        return "non_local_egress";
-    }
-    if (kind == EGRESS_KIND_EXTERNAL_RECIPIENT) {
-        return index == 1 ? "external_recipient" : "declared_data_labels";
-    }
-    if (kind == EGRESS_KIND_EXTERNAL_SYSTEM) {
-        return index == 1 ? "external_system" : "declared_data_labels";
-    }
-    (void)data_label_count;
-    return "declared_data_labels";
-}
-
-static size_t reason_code_count(EgressKind kind, size_t data_label_count) {
-    size_t count = 0;
-
-    if (kind != EGRESS_KIND_NONE && kind != EGRESS_KIND_LOCAL_MODEL) count++;
-    if (kind == EGRESS_KIND_EXTERNAL_RECIPIENT || kind == EGRESS_KIND_EXTERNAL_SYSTEM) count++;
-    if (data_label_count > 0) count++;
-    return count;
-}
-
 static const char *map_channel_name(const char *channel) {
     if (strcmp(channel, "local_model") == 0) return "local_model";
     if (strcmp(channel, "private_cloud_model") == 0) return "private_cloud_model";
@@ -458,6 +443,66 @@ static int parse_normalized_intent(const cJSON *root, NormalizedIntent *intent) 
     return 0;
 }
 
+static int labels_contain_any(
+    const NormalizedIntent *intent,
+    const char *const *aliases,
+    size_t alias_count
+) {
+    if (!intent || !aliases) return 0;
+    for (size_t label_index = 0; label_index < intent->data_label_count; label_index++) {
+        for (size_t alias_index = 0; alias_index < alias_count; alias_index++) {
+            if (strcmp(intent->data_labels[label_index], aliases[alias_index]) == 0) return 1;
+        }
+    }
+    return 0;
+}
+
+static int parse_prompt_observation(const cJSON *root, PromptObservation *observation) {
+    const cJSON *observation_obj;
+    const cJSON *data_labels;
+    const cJSON *egress_channel;
+    const cJSON *item;
+
+    if (!observation) return -1;
+    memset(observation, 0, sizeof(*observation));
+    if (!root) return -1;
+
+    observation_obj = cJSON_GetObjectItemCaseSensitive(root, "prompt_observation");
+    if (!observation_obj || cJSON_IsNull(observation_obj)) return 0;
+    if (!cJSON_IsObject(observation_obj)) return -1;
+
+    data_labels = cJSON_GetObjectItemCaseSensitive(observation_obj, "data_labels");
+    if (data_labels && !cJSON_IsNull(data_labels)) {
+        if (!cJSON_IsArray(data_labels)) return -1;
+        cJSON_ArrayForEach(item, data_labels) {
+            if (!cJSON_IsString(item) || !item->valuestring) return -1;
+            if (strcmp(item->valuestring, "contact_email") == 0) {
+                observation->observed_contact_email = 1;
+                continue;
+            }
+            if (strcmp(item->valuestring, "phone_number") == 0) {
+                observation->observed_phone_number = 1;
+                continue;
+            }
+            return -1;
+        }
+    }
+
+    egress_channel = cJSON_GetObjectItemCaseSensitive(observation_obj, "egress_channel");
+    if (egress_channel && !cJSON_IsNull(egress_channel)) {
+        if (!cJSON_IsString(egress_channel) || !egress_channel->valuestring) return -1;
+        observation->egress_channel_name = map_channel_name(egress_channel->valuestring);
+        if (!observation->egress_channel_name) return -1;
+        observation->egress_kind = map_channel_kind(observation->egress_channel_name);
+    }
+
+    observation->present =
+        observation->observed_contact_email ||
+        observation->observed_phone_number ||
+        observation->egress_kind != EGRESS_KIND_NONE;
+    return 0;
+}
+
 static char *join_labels(const NormalizedIntent *intent) {
     size_t total = 0;
     char *joined;
@@ -619,13 +664,146 @@ error:
     return NULL;
 }
 
-static cJSON *build_adjudication_json(const NormalizedIntent *intent) {
+static int append_reason_code(cJSON *reason_codes, const char *reason) {
+    if (!reason_codes || !reason) return -1;
+    if (cJSON_AddItemToArray(reason_codes, cJSON_CreateString(reason)) == 0) return -1;
+    return 0;
+}
+
+static int append_intent_reason_codes(cJSON *reason_codes, const NormalizedIntent *intent) {
+    if (!reason_codes || !intent) return -1;
+    if (
+        intent->egress.kind != EGRESS_KIND_NONE &&
+        intent->egress.kind != EGRESS_KIND_LOCAL_MODEL &&
+        append_reason_code(reason_codes, "non_local_egress") != 0
+    ) {
+        return -1;
+    }
+    if (
+        intent->egress.kind == EGRESS_KIND_EXTERNAL_RECIPIENT &&
+        append_reason_code(reason_codes, "external_recipient") != 0
+    ) {
+        return -1;
+    }
+    if (
+        intent->egress.kind == EGRESS_KIND_EXTERNAL_SYSTEM &&
+        append_reason_code(reason_codes, "external_system") != 0
+    ) {
+        return -1;
+    }
+    if (
+        intent->data_label_count > 0 &&
+        append_reason_code(reason_codes, "declared_data_labels") != 0
+    ) {
+        return -1;
+    }
+    return 0;
+}
+
+static const char *consistency_verdict_name(int observed, int mismatch) {
+    if (mismatch) return "mismatch";
+    if (observed) return "match";
+    return "indeterminate";
+}
+
+static int append_prompt_observation_reason_codes(
+    cJSON *reason_codes,
+    const NormalizedIntent *intent,
+    const PromptObservation *observation,
+    int *mismatch_out
+) {
+    static const char *contact_email_aliases[] = {
+        "contact_email",
+        "email",
+        "email_address",
+        "recipient_email",
+    };
+    static const char *phone_number_aliases[] = {
+        "phone",
+        "phone_number",
+        "contact_phone",
+        "contact_phone_number",
+    };
+    int mismatch = 0;
+
+    if (!reason_codes || !intent || !observation || !mismatch_out) return -1;
+    *mismatch_out = 0;
+    if (!observation->present) return 0;
+
+    if (observation->observed_contact_email) {
+        if (append_reason_code(reason_codes, "observed_contact_email") != 0) return -1;
+        if (
+            !labels_contain_any(
+                intent,
+                contact_email_aliases,
+                sizeof(contact_email_aliases) / sizeof(contact_email_aliases[0])
+            )
+        ) {
+            if (append_reason_code(reason_codes, "missing_declared_contact_email") != 0) return -1;
+            mismatch = 1;
+        }
+    }
+    if (observation->observed_phone_number) {
+        if (append_reason_code(reason_codes, "observed_phone_number") != 0) return -1;
+        if (
+            !labels_contain_any(
+                intent,
+                phone_number_aliases,
+                sizeof(phone_number_aliases) / sizeof(phone_number_aliases[0])
+            )
+        ) {
+            if (append_reason_code(reason_codes, "missing_declared_phone_number") != 0) return -1;
+            mismatch = 1;
+        }
+    }
+    if (observation->egress_kind != EGRESS_KIND_NONE) {
+        const char *observed_reason =
+            observation->egress_kind == EGRESS_KIND_PUBLIC_CLOUD_MODEL
+                ? "observed_public_cloud_egress"
+                : observation->egress_kind == EGRESS_KIND_EXTERNAL_RECIPIENT
+                    ? "observed_external_recipient"
+                    : "observed_external_system";
+        if (append_reason_code(reason_codes, observed_reason) != 0) return -1;
+        if (intent->egress.kind == EGRESS_KIND_NONE) {
+            if (append_reason_code(reason_codes, "missing_egress_declaration") != 0) return -1;
+            mismatch = 1;
+        } else if (intent->egress.kind != observation->egress_kind) {
+            if (append_reason_code(reason_codes, "egress_channel_mismatch") != 0) return -1;
+            mismatch = 1;
+        }
+    }
+    *mismatch_out = mismatch;
+    return 0;
+}
+
+static cJSON *build_adjudication_json(
+    const NormalizedIntent *intent,
+    const PromptObservation *observation
+) {
     cJSON *payload = cJSON_CreateObject();
     cJSON *reason_codes = cJSON_CreateArray();
-    size_t count = reason_code_count(intent->egress.kind, intent->data_label_count);
+    int mismatch = 0;
 
     if (!payload || !reason_codes) goto error;
     cJSON_AddStringToObject(payload, "action_type", intent->action_type);
+    if (append_intent_reason_codes(reason_codes, intent) != 0) goto error;
+    if (observation != NULL) {
+        if (
+            append_prompt_observation_reason_codes(
+                reason_codes,
+                intent,
+                observation,
+                &mismatch
+            ) != 0
+        ) {
+            goto error;
+        }
+    }
+    cJSON_AddStringToObject(
+        payload,
+        "consistency_verdict",
+        consistency_verdict_name(observation != NULL && observation->present, mismatch)
+    );
     cJSON_AddNumberToObject(payload, "data_label_count", (double)intent->data_label_count);
     cJSON_AddStringToObject(
         payload,
@@ -642,12 +820,6 @@ static cJSON *build_adjudication_json(const NormalizedIntent *intent) {
         "intent_risk",
         intent_risk_name(intent->egress.kind, intent->data_label_count)
     );
-    for (size_t index = 0; index < count; index++) {
-        cJSON_AddItemToArray(
-            reason_codes,
-            cJSON_CreateString(reason_code_name(intent->egress.kind, index, intent->data_label_count))
-        );
-    }
     cJSON_AddItemToObject(payload, "reason_codes", reason_codes);
     cJSON_AddStringToObject(payload, "subject", intent->subject);
     return payload;
@@ -672,6 +844,7 @@ static int json_digest_hex(cJSON *payload, char out_hex[TOKEN_HEX_LEN + 1]) {
 
 int ta_build_trusted_intent_material_response(const cJSON *root, cJSON **response_out) {
     NormalizedIntent intent = {0};
+    PromptObservation observation = {0};
     cJSON *action_payload = NULL;
     cJSON *adjudication = NULL;
     cJSON *response = NULL;
@@ -684,11 +857,12 @@ int ta_build_trusted_intent_material_response(const cJSON *root, cJSON **respons
     *response_out = NULL;
 
     if (parse_normalized_intent(root, &intent) != 0) goto error;
+    if (parse_prompt_observation(root, &observation) != 0) goto error;
 
     summary = build_action_summary_string(&intent);
     if (!summary) goto error;
     action_payload = build_action_payload_json(&intent);
-    adjudication = build_adjudication_json(&intent);
+    adjudication = build_adjudication_json(&intent, &observation);
     response = cJSON_CreateObject();
     if (!action_payload || !adjudication || !response) goto error;
     if (json_digest_hex(action_payload, action_digest_hex) != 0) goto error;

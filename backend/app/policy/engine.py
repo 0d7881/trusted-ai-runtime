@@ -15,7 +15,12 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
-from backend.app.core.action_intent import ActionIntent, IntentAdjudication, TrustedIntentMaterial
+from backend.app.core.action_intent import (
+    ActionIntent,
+    IntentAdjudication,
+    PromptObservation,
+    TrustedIntentMaterial,
+)
 from backend.app.core.decision_binding import DecisionBinding
 from backend.app.core.types import AttestationState, EndpointTrustLevel, RiskLevel, RouteDecision
 from backend.app.policy.classifier import ClassificationResult, classify_input
@@ -113,7 +118,12 @@ class PolicyEngine(ABC):
         """Return whether structured intent is canonically evaluated in the trusted side."""
         return False
 
-    def evaluate_action_intent(self, action_intent: ActionIntent) -> TrustedIntentMaterial:
+    def evaluate_action_intent(
+        self,
+        action_intent: ActionIntent,
+        *,
+        prompt_observation: PromptObservation | None = None,
+    ) -> TrustedIntentMaterial:
         """Return canonical trusted-side material for one structured action intent."""
         msg = "Trusted-side intent evaluation is not supported by this engine"
         raise RuntimeError(msg)
@@ -130,6 +140,7 @@ class PolicyEngine(ABC):
         decision_binding: DecisionBinding | None = None,
         decision_binding_digest: str | None = None,
         action_intent: ActionIntent | None = None,
+        prompt_observation: PromptObservation | None = None,
         runtime_binding_hash: str | None = None,
         action_intent_digest: str | None = None,
         egress_intent_digest: str | None = None,
@@ -167,6 +178,7 @@ class PolicyEngine(ABC):
         decision_binding: DecisionBinding,
         decision_binding_digest: str,
         action_intent: ActionIntent,
+        prompt_observation: PromptObservation | None = None,
         execution_binding_digest: str | None = None,
         execution_input_hash: str | None = None,
         execution_proof: str | None = None,

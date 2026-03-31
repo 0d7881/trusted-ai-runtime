@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from backend.app.core.action_intent import (
     ActionIntent,
     IntentAdjudication,
+    PromptObservation,
     TrustedIntentMaterial,
 )
 from backend.app.core.decision_binding import DecisionBinding
@@ -59,8 +60,17 @@ class TEEEngineConfirmationMixin:
     def supports_trusted_intent_evaluation(self) -> bool:
         return True
 
-    def evaluate_action_intent(self, action_intent: ActionIntent) -> TrustedIntentMaterial:
-        return evaluate_action_intent(self._require_client(), action_intent)
+    def evaluate_action_intent(
+        self,
+        action_intent: ActionIntent,
+        *,
+        prompt_observation: PromptObservation | None = None,
+    ) -> TrustedIntentMaterial:
+        return evaluate_action_intent(
+            self._require_client(),
+            action_intent,
+            prompt_observation=prompt_observation,
+        )
 
     def open_confirmation_session(
         self,
@@ -74,6 +84,7 @@ class TEEEngineConfirmationMixin:
         decision_binding: DecisionBinding | None = None,
         decision_binding_digest: str | None = None,
         action_intent: ActionIntent | None = None,
+        prompt_observation: PromptObservation | None = None,
         runtime_binding_hash: str | None = None,
         action_intent_digest: str | None = None,
         egress_intent_digest: str | None = None,
@@ -96,6 +107,7 @@ class TEEEngineConfirmationMixin:
             decision_binding=decision_binding,
             decision_binding_digest=decision_binding_digest,
             action_intent=action_intent,
+            prompt_observation=prompt_observation,
             runtime_binding_hash=runtime_binding_hash,
             action_intent_digest=action_intent_digest,
             egress_intent_digest=egress_intent_digest,
@@ -128,6 +140,7 @@ class TEEEngineConfirmationMixin:
         decision_binding: DecisionBinding,
         decision_binding_digest: str,
         action_intent: ActionIntent,
+        prompt_observation: PromptObservation | None = None,
         execution_binding_digest: str | None = None,
         execution_input_hash: str | None = None,
         execution_proof: str | None = None,
@@ -139,6 +152,7 @@ class TEEEngineConfirmationMixin:
             decision_binding=decision_binding,
             decision_binding_digest=decision_binding_digest,
             action_intent=action_intent,
+            prompt_observation=prompt_observation,
             execution_binding_digest=execution_binding_digest,
             execution_input_hash=execution_input_hash,
             execution_proof=execution_proof,

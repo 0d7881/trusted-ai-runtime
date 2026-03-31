@@ -1,107 +1,64 @@
-# Configuration
+# 配置参考
 
-## 运行拓扑
+这个仓库的配置层很薄，重点是区分公开基线、本地调试基线和验证脚本注入的临时配置。
 
-最常见的组合是：
+## 配置来源
 
-- WSL2 内运行 backend 和 `mock_ta`
-- Windows 侧运行 Ollama
-- backend 通过 `OLLAMA_BASE_URL` 连接到模型服务
+| 来源 | 作用 |
+| --- | --- |
+| 代码默认值 | 没有 `.env` 时的兜底配置 |
+| `backend/.env.example` | 公开基线 |
+| `backend/.env.local.example` | 本地调试基线 |
+| validation overlay | `make validate-*` 注入的临时配置 |
 
-如果 WSL 内的 `http://localhost:11434` 无法访问 Windows Ollama，优先使用 `http://host.docker.internal:11434`。
+`backend/.env.example` 和 validation overlay 的职责不同：
 
-## 常用环境变量
+- `.env.example` 用来描述公开主线的默认姿态。
+- validation overlay 用来给 proof-path automation 提供 helper surface、token 和隔离运行环境。
 
-| 变量 | 默认值 | 作用 |
-|---|---|---|
-| `POLICY_ENGINE` | `tee` | 选择 tee 或 native policy path |
-| `ENDPOINT_TRUST_LEVEL` | `public_cloud` | 决定 route 和 redaction / approval 策略 |
-| `REQUIRE_TRUSTED_CONFIRMATION` | `true` | 高风险动作是否强制 challenge / approve |
-| `ENABLE_SECURE_INFERENCE_CLASSIFIER` | `true` | 是否启用 trusted-side encoder + risk head |
-| `TA_SOCKET_PATH` | `/tmp/tagw_ta.sock` | backend 到 `mock_ta` 的 Unix socket |
-| `TA_VERIFIER_DIR` | `secure_engine/verifier` | quote 验证和 runtime witness 目录 |
-| `TA_REQUIRE_ATTESTATION_VERIFICATION` | `true` | 是否要求本地验证通过后再信任 attestation |
-| `CONFIRMATION_API_AUTH_TOKEN` | `trusted-ai-runtime-local` | confirmation 和 validation helper 的鉴权头 |
-| `OLLAMA_BASE_URL` | 自动探测 | Ollama 地址 |
-| `OLLAMA_MODEL` | `qwen3.5:9b` | 默认模型名 |
+## helper surface 相关变量
 
-## 推荐 profile
+| 变量 | 默认值 |
+| --- | --- |
+| `ENABLE_CONFIRMATION_HELPER_SURFACES` | `false` |
+| `CONFIRMATION_HELPER_LOCALHOST_ONLY` | `true` |
+| `CONFIRMATION_API_AUTH_TOKEN` | 空字符串 |
 
-### 本地检查 profile
+validation 脚本会优先读取 `CONFIRMATION_API_AUTH_TOKEN`。如果没有设置，就为本次运行生成一个随机 token。
 
-```bash
-export POLICY_ENGINE="tee"
-export ENDPOINT_TRUST_LEVEL="local"
-export REQUIRE_TRUSTED_CONFIRMATION="false"
-export ENABLE_SECURE_INFERENCE_CLASSIFIER="true"
-```
-
-### 默认高风险动作授权 profile
+手动访问 helper endpoints 时，至少要设置：
 
 ```bash
-export POLICY_ENGINE="tee"
-export ENDPOINT_TRUST_LEVEL="public_cloud"
-export REQUIRE_TRUSTED_CONFIRMATION="true"
-export ENABLE_SECURE_INFERENCE_CLASSIFIER="true"
-export TA_SOCKET_PATH="/tmp/tagw_ta.sock"
-export TA_VERIFIER_DIR="secure_engine/verifier"
-export TA_REQUIRE_ATTESTATION_VERIFICATION="true"
-export CONFIRMATION_API_AUTH_TOKEN="trusted-ai-runtime-local"
+export ENABLE_CONFIRMATION_HELPER_SURFACES=true
+export CONFIRMATION_HELPER_LOCALHOST_ONLY=true
+export CONFIRMATION_API_AUTH_TOKEN="local-proof-token"
 ```
 
-## Runtime 目录
+## 高信号变量
 
-| 路径 | 作用 |
-|---|---|
-| `secure_engine/build/` | C 构建产物 |
-| `secure_engine/secure_storage/` | root key、attestation key、rules、provisioned artifacts |
-| `secure_engine/verifier/` | verifier public key、runtime witness |
-| `artifacts/secure_inference/` | encoder / head 的导出结果 |
-| `logs/` | audit outputs |
+| 变量 | 公开主线常见值 |
+| --- | --- |
+| `POLICY_ENGINE` | `tee` |
+| `ENDPOINT_TRUST_LEVEL` | `public_cloud` |
+| `REQUIRE_TRUSTED_CONFIRMATION` | `true` |
+| `ENABLE_SECURE_INFERENCE_CLASSIFIER` | `true` |
+| `TA_SOCKET_PATH` | `/tmp/tagw_ta.sock` |
+| `TA_VERIFIER_DIR` | `secure_engine/verifier` |
+| `TA_REQUIRE_ATTESTATION_VERIFICATION` | `true` |
+| `OLLAMA_MODEL` | `qwen3.5:9b` |
 
-## `make setup-ta` 会准备什么
+这些变量直接决定公开主线会不会走进 trusted confirmation path，以及 attestation 和 secure inference 是否可用。
 
-```bash
-make setup-ta
-```
+## 运行目录
 
-这条命令会：
+- `secure_engine/build/`：`mock_ta`、`libpolicy_core.so` 等编译产物
+- `secure_engine/secure_storage/`：sealed state、attestation key、rules、模型文件
+- `secure_engine/verifier/`：verifier public key 和 runtime witness
+- `artifacts/secure_inference/`：导出的 encoder 和 risk head
+- `logs/`：运行和验证日志
 
-- 生成或复用 `root_key`
-- 生成或复用 `attest_private.pem`
-- 同步 `verifier/attest_public.pem`
-- 重置 `runtime_state.sealed`
-- 重置 `runtime_state_witness.jsonl`
-- 拷贝 `rules.json`
-- 把 `artifacts/secure_inference/` 下的 encoder / head provision 到 `secure_storage/models/`
+`make setup-ta` 会同步或重建 runtime material。
 
-`make check` 和 `make check-security` 都会先执行这一步。
+## WSL 和 Ollama
 
-## 常见配置点
-
-### 自定义 verifier 目录
-
-```bash
-export TA_VERIFIER_DIR="/path/to/verifier"
-```
-
-backend 会默认从 `$TA_VERIFIER_DIR/attest_public.pem` 读取验证公钥。
-
-### 直接覆盖 attestation 公钥路径
-
-```bash
-export TA_ATTESTATION_PUBLIC_KEY_PATH="/path/to/attest_public.pem"
-```
-
-只有在 verifier 目录布局与默认约定不同的时候才需要这项配置。
-
-### 旧 `.venv` shebang 路径失效
-
-如果仓库路径改过，而 `.venv/bin/pytest`、`.venv/bin/uvicorn` 还引用旧绝对路径，优先使用：
-
-```bash
-.venv/bin/python3 -m pytest
-.venv/bin/python3 -m uvicorn backend.app.main:app
-```
-
-仓库里的 `make` targets 已经按这个方式调用 Python 入口。
+backend 跑在 WSL、Ollama 跑在 Windows 是当前常见形态。`scripts/runtime/run_backend.sh` 在 `OLLAMA_BASE_URL` 未设置时，会先尝试 `host.docker.internal`，再尝试默认网关。

@@ -1,41 +1,33 @@
-# Scripts
+# 脚本入口
 
-日常使用优先走 `Makefile`。这个目录保留底层脚本，适合需要单独 bring-up、隔离验证或跑实验时使用。
+先用 `Makefile`。`scripts/` 下面保留的是更低一级的运行和验证入口。
 
 ## 常用入口
 
-| 入口 | 对应脚本 | 用途 |
-|---|---|---|
-| `make setup-ta` | `scripts/runtime/setup_ta.sh` | 初始化 `secure_storage/` 和 `verifier/` |
-| `make start-ta` / `make stop-ta` / `make status` | `scripts/runtime/manage_ta.sh`、`scripts/runtime/status.sh` | 管理 runtime 进程 |
-| `make validate-control-plane` | `scripts/validation/validate_control_plane.sh` | 默认高风险动作授权 dry-run |
-| `make validate-control-plane-live` | `scripts/validation/run_isolated_validation.sh` | 在隔离端口和目录下跑完整 replay |
-| `make check-security` | 多个 validation scripts | 更完整的仓库级安全检查 |
+| 命令 | 用途 |
+| --- | --- |
+| `make setup-ta` | 初始化 runtime material |
+| `make start-ta` / `make stop-ta` | 管理 `mock_ta` |
+| `make status` | 看 TA 状态 |
+| `bash scripts/runtime/run_backend.sh` | 启动 backend |
+| `make validate-control-plane` | 标准控制面验证 |
+| `make validate-control-plane-live` | isolated replay |
+| `make check-proof-path` | proof-path gate |
 
-## `runtime/`
+## 目录
 
-| 脚本 | 作用 |
-|---|---|
-| `run_backend.sh` | 用仓库 `.venv` 启动 FastAPI backend |
-| `setup_ta.sh` | 生成或同步 TA storage、attestation material、provisioned artifacts |
-| `manage_ta.sh` | 以后台进程方式启动、停止或查看 `mock_ta` |
-| `status.sh` | 汇总 backend、mock TA、attestation 和 secure inference 状态 |
-| `env_helpers.sh` | runtime 脚本共享的环境变量和路径辅助函数 |
+| 目录 | 内容 |
+| --- | --- |
+| `scripts/runtime` | TA 管理、backend 启动辅助 |
+| `scripts/validation` | 验证脚本和 isolated wrapper |
+| `scripts/experiments` | 一次性实验脚本 |
+| `scripts/benchmarks` | secure inference benchmark |
 
-## `validation/`
+## 使用约束
 
-| 脚本 | 作用 |
-|---|---|
-| `validate_control_plane.sh` | challenge / approve / replay 主链验证 |
-| `validate_execution_evidence.sh` | execution binding 和 compute evidence |
-| `validate_shared_buffer_lineage.sh` | shared buffer 生命周期 |
-| `validate_threat_cases.sh` | negative cases 和篡改路径 |
-| `run_isolated_validation.sh` | 分配独立端口、socket、storage、verifier 和 Ollama stub |
-| `run_proof_path_gate.sh` | proof-path 套件入口 |
-
-## `experiments/` 与 `benchmarks/`
-
-- `experiments/`：攻击面、负路径和快速实验脚本
-- `benchmarks/`：secure inference slice 的 benchmark 入口
-
-这些脚本服务开发、验证和局部实验。对外证明路径仍以 [Validation](../docs/validation.md) 和对应 `make` targets 为准。
+- `scripts/validation/lib/` 只放 validation 的共享 helper。稳定入口仍然是 `Makefile` 和顶层 validation 脚本。
+- validation 脚本会只对当前验证用的 runtime 打开 helper surfaces。
+- helper 请求会被限制在 loopback。
+- helper token 统一使用 `CONFIRMATION_API_AUTH_TOKEN`。未设置时，validation 脚本会为本次运行生成一个随机 token。
+- `run_isolated_validation.sh` 会分配独立端口、独立 socket 和独立 runtime 目录。
+- `run_backend.sh` 默认优先使用仓库内 `.venv`，并且能在 WSL 下查找 Windows 侧的 Ollama。

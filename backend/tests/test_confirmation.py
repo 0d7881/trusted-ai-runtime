@@ -16,6 +16,7 @@ from backend.app.core.action_intent import (
     IntentBinding,
     IntentDataSensitivity,
     IntentSource,
+    PromptObservation,
     TrustedIntentMaterial,
 )
 from backend.app.core.config import Settings
@@ -207,6 +208,7 @@ class FakeEngine(PolicyEngine):
                 DecisionBinding,
                 str,
                 ActionIntent,
+                PromptObservation | None,
                 str | None,
                 str | None,
                 str | None,
@@ -258,10 +260,18 @@ class FakeEngine(PolicyEngine):
     def supports_trusted_intent_evaluation(self) -> bool:
         return self._supports_trusted_intent_evaluation
 
-    def evaluate_action_intent(self, action_intent: ActionIntent) -> TrustedIntentMaterial:
+    def evaluate_action_intent(
+        self,
+        action_intent: ActionIntent,
+        *,
+        prompt_observation=None,
+    ) -> TrustedIntentMaterial:
         assert action_intent == CANONICAL_HIGH_RISK_ACTION_INTENT
         if self._trusted_intent_material is None:
-            return build_trusted_intent_material(action_intent)
+            return build_trusted_intent_material(
+                action_intent,
+                prompt_observation=prompt_observation,
+            )
         return self._trusted_intent_material
 
     def supports_trusted_confirmation_material(self) -> bool:
@@ -270,10 +280,18 @@ class FakeEngine(PolicyEngine):
     def _resolved_trusted_intent_material(
         self,
         action_intent: ActionIntent,
+        *,
+        prompt_observation: PromptObservation | None = None,
     ) -> TrustedIntentMaterial:
         if self._supports_trusted_intent_evaluation:
-            return self.evaluate_action_intent(action_intent)
-        return build_trusted_intent_material(action_intent)
+            return self.evaluate_action_intent(
+                action_intent,
+                prompt_observation=prompt_observation,
+            )
+        return build_trusted_intent_material(
+            action_intent,
+            prompt_observation=prompt_observation,
+        )
 
     def _ensure_bound_execution_binding(
         self,
@@ -343,6 +361,7 @@ class FakeEngine(PolicyEngine):
         decision_binding: DecisionBinding,
         decision_binding_digest: str,
         action_intent: ActionIntent,
+        prompt_observation: PromptObservation | None = None,
         execution_binding_digest: str | None = None,
         execution_input_hash: str | None = None,
         execution_proof: str | None = None,
@@ -353,6 +372,7 @@ class FakeEngine(PolicyEngine):
             decision_binding,
             decision_binding_digest,
             action_intent,
+            prompt_observation,
             execution_binding_digest,
             execution_input_hash,
             execution_proof,
@@ -364,7 +384,10 @@ class FakeEngine(PolicyEngine):
         )
         self._bound_decision_binding = decision_binding
         self._bound_decision_binding_digest = decision_binding_digest
-        trusted_intent_material = self._resolved_trusted_intent_material(action_intent)
+        trusted_intent_material = self._resolved_trusted_intent_material(
+            action_intent,
+            prompt_observation=prompt_observation,
+        )
         action_summary = trusted_intent_material.intent_binding.action_intent_summary
         display_hash = confirmation.build_display_hash(action_summary)
         execution_lineage_digest = None
@@ -412,6 +435,7 @@ class FakeEngine(PolicyEngine):
         decision_binding: DecisionBinding | None = None,
         decision_binding_digest: str | None = None,
         action_intent: ActionIntent | None = None,
+        prompt_observation: PromptObservation | None = None,
         runtime_binding_hash: str | None = None,
         action_intent_digest: str | None = None,
         egress_intent_digest: str | None = None,
@@ -438,6 +462,7 @@ class FakeEngine(PolicyEngine):
                 "decision_binding": decision_binding,
                 "decision_binding_digest": decision_binding_digest,
                 "action_intent": action_intent,
+                "prompt_observation": prompt_observation,
                 "runtime_binding_hash": runtime_binding_hash,
                 "action_intent_digest": action_intent_digest,
                 "egress_intent_digest": egress_intent_digest,
@@ -457,6 +482,7 @@ class FakeEngine(PolicyEngine):
                 decision_binding=decision_binding,
                 decision_binding_digest=decision_binding_digest,
                 action_intent=action_intent,
+                prompt_observation=prompt_observation,
                 execution_binding_digest=execution_binding_digest,
                 execution_input_hash=execution_input_hash,
                 execution_proof=execution_proof,
@@ -1654,12 +1680,13 @@ def test_resolve_confirmation_replay_uses_ta_derived_confirmation_material(monke
         expected_decision_binding
     )
     assert engine.last_derived_material_request[4] == CANONICAL_HIGH_RISK_ACTION_INTENT
+    assert engine.last_derived_material_request[5] is not None
     assert challenge.execution_binding is not None
-    assert engine.last_derived_material_request[5] == build_execution_binding_digest(
+    assert engine.last_derived_material_request[6] == build_execution_binding_digest(
         challenge.execution_binding
     )
-    assert engine.last_derived_material_request[6] is None
     assert engine.last_derived_material_request[7] is None
+    assert engine.last_derived_material_request[8] is None
     assert resolution.confirmation_context.action_digest == challenge.action_digest
     assert resolution.confirmation_context.action_summary == challenge.action_summary
     assert resolution.confirmation_context.display_hash == challenge.display_hash

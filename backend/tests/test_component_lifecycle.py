@@ -35,7 +35,7 @@ def test_component_status_endpoint() -> None:
 
     client = TestClient(app)
     with patch(
-        "backend.app.service.pipeline.get_component_status",
+        "backend.app.api.routes_health.get_component_status",
         return_value=mock_result,
     ):
         response = client.get("/api/components")
@@ -74,7 +74,7 @@ def test_component_status_empty() -> None:
     }
     client = TestClient(app)
     with patch(
-        "backend.app.service.pipeline.get_component_status",
+        "backend.app.api.routes_health.get_component_status",
         return_value=mock_result,
     ):
         response = client.get("/api/components")

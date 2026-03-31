@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from backend.app.core.action_intent import ActionIntent, IntentAdjudication
+from backend.app.core.action_intent import ActionIntent, IntentAdjudication, PromptObservation
 from backend.app.core.config import Settings
 from backend.app.core.decision_binding import DecisionBinding
 from backend.app.core.execution_binding import (
@@ -156,6 +156,7 @@ class PipelineEngine(PolicyEngine):
         decision_binding: DecisionBinding,
         decision_binding_digest: str,
         action_intent: ActionIntent,
+        prompt_observation: PromptObservation | None = None,
         execution_binding_digest: str | None = None,
         execution_input_hash: str | None = None,
         execution_proof: str | None = None,
@@ -168,7 +169,10 @@ class PipelineEngine(PolicyEngine):
             execution_input_hash,
             execution_proof,
         )
-        trusted_intent_material = build_trusted_intent_material(action_intent)
+        trusted_intent_material = build_trusted_intent_material(
+            action_intent,
+            prompt_observation=prompt_observation,
+        )
         action_summary = trusted_intent_material.intent_binding.action_intent_summary
         display_hash = build_display_hash(action_summary)
         derived_execution_binding = self._derived_execution_binding
@@ -220,6 +224,7 @@ class PipelineEngine(PolicyEngine):
         display_hash: str | None = None,
         decision_binding: DecisionBinding | None = None,
         decision_binding_digest: str | None = None,
+        prompt_observation: PromptObservation | None = None,
         runtime_binding_hash: str | None = None,
         action_intent_digest: str | None = None,
         egress_intent_digest: str | None = None,

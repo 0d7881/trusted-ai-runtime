@@ -2,9 +2,9 @@
 
 from dataclasses import asdict
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
-from backend.app.api.auth import require_confirmation_api_auth
+from backend.app.api.auth import require_confirmation_helper_access
 from backend.app.api.schemas import (
     ConfirmationApproveRequest,
     ConfirmationApproveResponse,
@@ -17,7 +17,7 @@ from backend.app.service.confirmation import (
     approve_confirmation,
     create_confirmation_challenge,
 )
-from backend.app.service.confirmation_material import ConfirmationInputContractError
+from backend.app.service.confirmation_material_helpers import ConfirmationInputContractError
 
 router = APIRouter()
 
@@ -25,11 +25,16 @@ router = APIRouter()
 @router.post("/api/confirmation/challenge")
 async def confirmation_challenge(
     req: ConfirmationChallengeRequest,
+    request: Request,
     settings: Settings = Depends(get_settings),  # noqa: B008
     auth_header: str | None = Header(default=None, alias="X-Confirmation-Auth"),
 ) -> ConfirmationChallengeResponse:
     """Build a Secure World confirmation challenge for a pending action."""
-    require_confirmation_api_auth(settings, auth_header)
+    require_confirmation_helper_access(
+        settings,
+        auth_header,
+        client_host=request.client.host if request.client is not None else None,
+    )
     model_name = req.model or settings.ollama_model
     try:
         challenge = create_confirmation_challenge(
@@ -51,11 +56,16 @@ async def confirmation_challenge(
 @router.post("/api/confirmation/approve")
 async def confirmation_approve(
     req: ConfirmationApproveRequest,
+    request: Request,
     settings: Settings = Depends(get_settings),  # noqa: B008
     auth_header: str | None = Header(default=None, alias="X-Confirmation-Auth"),
 ) -> ConfirmationApproveResponse:
     """Issue a trusted confirmation token for a prepared challenge."""
-    require_confirmation_api_auth(settings, auth_header)
+    require_confirmation_helper_access(
+        settings,
+        auth_header,
+        client_host=request.client.host if request.client is not None else None,
+    )
     try:
         approval = approve_confirmation(
             req.session_id,

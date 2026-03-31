@@ -1,7 +1,9 @@
 """Tests for the hash-chain JSONL audit logger."""
 
+import asyncio
 import hashlib
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -127,6 +129,28 @@ class TestHashChain:
         second_line_hash = hashlib.sha256(lines[1].encode("utf-8")).hexdigest()
         third_data = json.loads(lines[2])
         assert third_data["prev_hash"] == second_line_hash
+
+    async def test_concurrent_instances_append_one_linear_chain(
+        self,
+        tmp_path,
+        sample_event,
+    ) -> None:
+        log_file = str(tmp_path / "audit.jsonl")
+
+        async def write_event(request_id: str) -> None:
+            event = replace(sample_event, request_id=request_id)
+            await asyncio.to_thread(lambda: asyncio.run(AuditLogger(log_file).log_event(event)))
+
+        await asyncio.gather(*(write_event(f"req-{index:03d}") for index in range(8)))
+
+        lines = (tmp_path / "audit.jsonl").read_text().strip().split("\n")
+        assert len(lines) == 8
+        for index, line in enumerate(lines):
+            current = json.loads(line)
+            expected_prev_hash = "0" * 64
+            if index > 0:
+                expected_prev_hash = hashlib.sha256(lines[index - 1].encode("utf-8")).hexdigest()
+            assert current["prev_hash"] == expected_prev_hash
 
 
 class TestAuditLoggerInit:

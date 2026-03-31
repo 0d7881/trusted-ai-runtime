@@ -76,9 +76,26 @@ def test_check_target_runs_public_gate_set() -> None:
     assert "make -C secure_engine test" in result.stdout
     assert "make lint" in result.stdout
     assert "make format-check" in result.stdout
+    assert "make typecheck" in result.stdout
+    assert "make lint-imports" in result.stdout
     assert "pytest -q" in result.stdout
     assert "check-code-size" in result.stdout
     assert "scripts/validation/check_code_size_budget.py --all-files" in result.stdout
+
+
+def test_lint_imports_target_runs_import_linter() -> None:
+    make_bin = shutil.which("make")
+    assert make_bin is not None
+
+    result = subprocess.run(  # noqa: S603
+        [make_bin, "-n", "lint-imports"],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    assert "./.venv/bin/lint-imports" in result.stdout
 
 
 def test_validate_threat_cases_target_invokes_validator() -> None:
@@ -891,7 +908,8 @@ def test_runtime_helpers_ensure_runtime_fails_fast_on_terminal_blocker() -> None
             (
                 f'. "{helpers_path}"; '
                 "ENSURE_RUNTIME=true; QUIET=true; BASE_URL=http://127.0.0.1:8000; "
-                'CONFIRMATION_AUTH_TOKEN="test-token"; BACKEND_LOGFILE="logs/test-runtime.log"; '
+                'CONFIRMATION_API_AUTH_TOKEN="test-token"; '
+                'BACKEND_LOGFILE="logs/test-runtime.log"; '
                 f"probe_payload='{probe_json}'; "
                 'validation_runtime_probe_json(){ printf "%s" "$probe_payload"; }; '
                 "validation_backend_healthy(){ return 0; }; "

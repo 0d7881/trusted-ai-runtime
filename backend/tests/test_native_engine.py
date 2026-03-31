@@ -10,6 +10,7 @@ from typing import ClassVar
 import pytest
 
 from backend.app.core.types import EndpointTrustLevel, RiskLevel, RouteDecision
+from backend.app.policy import native_engine as native_engine_module
 from backend.app.policy.engine import PythonEngine
 
 # Skip all tests if the shared library is not built
@@ -35,6 +36,31 @@ def native_engine():  # type: ignore[no-untyped-def]
 @pytest.fixture
 def python_engine() -> PythonEngine:
     return PythonEngine()
+
+
+def test_close_cleans_redaction_and_policy_once() -> None:
+    engine = native_engine_module.NativeEngine.__new__(native_engine_module.NativeEngine)
+    calls: list[str] = []
+
+    class FakeLib:
+        def redact_cleanup(self) -> None:
+            calls.append("redact_cleanup")
+
+        def policy_cleanup(self) -> None:
+            calls.append("policy_cleanup")
+
+    engine._lib = FakeLib()
+    engine._closed = False
+    engine._policy_initialized = True
+    engine._redact_initialized = True
+
+    engine.close()
+    engine.close()
+
+    assert calls == ["redact_cleanup", "policy_cleanup"]
+    assert engine._closed is True
+    assert engine._policy_initialized is False
+    assert engine._redact_initialized is False
 
 
 # --- Classification consistency ---

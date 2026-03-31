@@ -20,7 +20,6 @@ from backend.app.service.action_intent import build_trusted_intent_material
 from backend.tests.support.action_cases import (
     CANONICAL_HIGH_RISK_ACTION_DECISION_BINDING,
     CANONICAL_HIGH_RISK_ACTION_INTENT,
-    CANONICAL_HIGH_RISK_ACTION_INTENT_ADJUDICATION_DIGEST,
     CANONICAL_HIGH_RISK_ACTION_SUMMARY,
 )
 from backend.tests.support.tee_engine import (
@@ -314,9 +313,10 @@ def test_tee_engine_structured_confirmation_material_is_ta_derived(monkeypatch, 
             "data_sensitivity": "declared",
             "data_label_count": 3,
             "reason_codes": ["non_local_egress", "declared_data_labels"],
+            "consistency_verdict": "indeterminate",
             "intent_risk": "sensitive",
         },
-        "intent_adjudication_digest": CANONICAL_HIGH_RISK_ACTION_INTENT_ADJUDICATION_DIGEST,
+        "intent_adjudication_digest": trusted_intent_material.intent_adjudication_digest,
         "execution_binding": {
             "mode": execution_binding.mode.value,
             "input_origin": execution_binding.input_origin.value,
@@ -465,6 +465,7 @@ def test_tee_engine_rejects_inconsistent_issued_intent_adjudication_digest(
                         "data_sensitivity": "declared",
                         "data_label_count": 3,
                         "reason_codes": ["non_local_egress", "declared_data_labels"],
+                        "consistency_verdict": "indeterminate",
                         "intent_risk": "sensitive",
                     },
                     "intent_adjudication_digest": "00" * 32,

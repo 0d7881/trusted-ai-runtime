@@ -55,15 +55,11 @@ explicit_package_bases = true
 mypy_path = ["."]
 plugins = ["pydantic.mypy"]
 
-[[tool.mypy.overrides]]
-module = "tests.*"
-disallow_untyped_defs = false
-
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
-addopts = "--cov=backend/app --cov-report=term-missing --cov-fail-under=60"
+addopts = "--cov=backend/app --cov-report=term-missing --cov-fail-under=80"
 
 [tool.coverage.run]
 source = ["backend/app"]
@@ -94,7 +90,10 @@ ignore_imports = [
     "backend.app.service.chat_execution -> backend.app.policy.output_guard",
     "backend.app.service.confirmation -> backend.app.policy.engine",
     "backend.app.service.confirmation_material -> backend.app.policy.engine",
+    "backend.app.service.confirmation_material_contracts -> backend.app.policy.engine",
+    "backend.app.service.confirmation_material_session -> backend.app.policy.engine",
     "backend.app.service.confirmation_policy -> backend.app.policy.engine",
+    "backend.app.service.confirmation_policy_state -> backend.app.policy.engine",
     "backend.app.service.confirmation_policy_runtime -> backend.app.policy.engine",
     "backend.app.service.runtime_status -> backend.app.policy.engine",
 ]

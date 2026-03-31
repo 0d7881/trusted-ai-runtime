@@ -11,6 +11,7 @@ from backend.app.core.action_intent import (
     EgressIntent,
     IntentAdjudicationReason,
     IntentBinding,
+    IntentConsistencyVerdict,
     IntentDataSensitivity,
     IntentSource,
 )
@@ -227,6 +228,7 @@ class IntentAdjudicationModel(BaseModel):
     data_sensitivity: IntentDataSensitivity
     data_label_count: int = Field(ge=0)
     reason_codes: list[IntentAdjudicationReason] = Field(default_factory=list)
+    consistency_verdict: IntentConsistencyVerdict
     intent_risk: RiskLevel
 
 

@@ -2,9 +2,9 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
-from backend.app.api.auth import require_confirmation_api_auth
+from backend.app.api.auth import require_confirmation_helper_access
 from backend.app.api.schemas import (
     AttestationStatusResponse,
     ComponentStatusResponse,
@@ -14,6 +14,12 @@ from backend.app.api.schemas import (
 )
 from backend.app.core.config import Settings, get_settings
 from backend.app.llm.ollama_client import LLMServiceError, OllamaClient
+from backend.app.service.runtime_status import (
+    get_attestation_status,
+    get_component_status,
+    get_measurement_log_status,
+    get_validation_runtime_status,
+)
 
 router = APIRouter()
 
@@ -26,13 +32,16 @@ async def health() -> HealthResponse:
 
 @router.get("/api/validation/runtime")
 async def validation_runtime_status(
+    request: Request,
     settings: Settings = Depends(get_settings),  # noqa: B008
     auth_header: str | None = Header(default=None, alias="X-Confirmation-Auth"),
 ) -> ValidationRuntimeStatusResponse:
     """Return the canonical validation-runtime readiness profile."""
-    require_confirmation_api_auth(settings, auth_header)
-    from backend.app.service.pipeline import get_validation_runtime_status
-
+    require_confirmation_helper_access(
+        settings,
+        auth_header,
+        client_host=request.client.host if request.client is not None else None,
+    )
     return ValidationRuntimeStatusResponse.model_validate(get_validation_runtime_status(settings))
 
 
@@ -70,8 +79,6 @@ async def attestation(
     Returns:
         Attestation status and TA measurement hash.
     """
-    from backend.app.service.pipeline import get_attestation_status
-
     return AttestationStatusResponse.model_validate(get_attestation_status(settings))
 
 
@@ -89,8 +96,6 @@ async def measurement_log(
     Returns:
         PCR value and ordered event log.
     """
-    from backend.app.service.pipeline import get_measurement_log_status
-
     try:
         return MeasurementLogResponse.model_validate(get_measurement_log_status(settings))
     except RuntimeError as exc:
@@ -111,6 +116,4 @@ async def component_status(
     Returns:
         List of component status entries.
     """
-    from backend.app.service.pipeline import get_component_status
-
     return ComponentStatusResponse.model_validate(get_component_status(settings))

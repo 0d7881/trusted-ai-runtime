@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+from contextlib import suppress
 from ctypes import POINTER, c_char, c_char_p, c_int, c_int32
 from typing import TYPE_CHECKING
 
@@ -83,6 +84,10 @@ class NativeEngine(PolicyEngine):
     """
 
     def __init__(self, lib_path: str, config_path: str) -> None:
+        self._lib: ctypes.CDLL | None = None
+        self._closed = False
+        self._policy_initialized = False
+        self._redact_initialized = False
         abs_lib = os.path.abspath(lib_path)
         self._lib = ctypes.CDLL(abs_lib)
         self._setup_signatures()
@@ -93,35 +98,40 @@ class NativeEngine(PolicyEngine):
         if rc != 0:
             msg = f"policy_init failed (rc={rc}) for config: {config_path!r}"
             raise RuntimeError(msg)
+        self._policy_initialized = True
 
         # redact_init shares the same global config, safe to call twice
         rc = self._lib.redact_init(cfg)
         if rc != 0:
+            self.close()
             msg = f"redact_init failed (rc={rc}) for config: {config_path!r}"
             raise RuntimeError(msg)
+        self._redact_initialized = True
 
     def _setup_signatures(self) -> None:
         """Declare C function signatures for type safety."""
-        self._lib.policy_init.argtypes = [c_char_p]
-        self._lib.policy_init.restype = c_int
+        assert self._lib is not None
+        lib = self._lib
+        lib.policy_init.argtypes = [c_char_p]
+        lib.policy_init.restype = c_int
 
-        self._lib.classify_input.argtypes = [c_char_p, POINTER(CClassifyResult)]
-        self._lib.classify_input.restype = c_int
+        lib.classify_input.argtypes = [c_char_p, POINTER(CClassifyResult)]
+        lib.classify_input.restype = c_int
 
-        self._lib.decide_route.argtypes = [c_int, c_int, c_int]
-        self._lib.decide_route.restype = c_int
+        lib.decide_route.argtypes = [c_int, c_int, c_int]
+        lib.decide_route.restype = c_int
 
-        self._lib.redact_init.argtypes = [c_char_p]
-        self._lib.redact_init.restype = c_int
+        lib.redact_init.argtypes = [c_char_p]
+        lib.redact_init.restype = c_int
 
-        self._lib.redact_text.argtypes = [c_char_p, POINTER(CRedactResult)]
-        self._lib.redact_text.restype = c_int
+        lib.redact_text.argtypes = [c_char_p, POINTER(CRedactResult)]
+        lib.redact_text.restype = c_int
 
-        self._lib.policy_cleanup.argtypes = []
-        self._lib.policy_cleanup.restype = None
+        lib.policy_cleanup.argtypes = []
+        lib.policy_cleanup.restype = None
 
-        self._lib.redact_cleanup.argtypes = []
-        self._lib.redact_cleanup.restype = None
+        lib.redact_cleanup.argtypes = []
+        lib.redact_cleanup.restype = None
 
     def classify(self, text: str) -> ClassificationResult:
         """Classify input using C regex engine.
@@ -135,6 +145,7 @@ class NativeEngine(PolicyEngine):
         result = CClassifyResult()
         ctypes.memset(ctypes.byref(result), 0, ctypes.sizeof(result))
 
+        assert self._lib is not None
         rc = self._lib.classify_input(text.encode("utf-8"), ctypes.byref(result))
         if rc != 0:
             msg = f"classify_input failed (rc={rc})"
@@ -170,6 +181,7 @@ class NativeEngine(PolicyEngine):
         result = CRedactResult()
         ctypes.memset(ctypes.byref(result), 0, ctypes.sizeof(result))
 
+        assert self._lib is not None
         rc = self._lib.redact_text(text.encode("utf-8"), ctypes.byref(result))
         if rc != 0:
             msg = f"redact_text failed (rc={rc})"
@@ -213,10 +225,24 @@ class NativeEngine(PolicyEngine):
         trust_int = _TRUST_MAP[trust_level]
         force_int = 1 if force_redact else 0
 
+        assert self._lib is not None
         route_int = self._lib.decide_route(risk_int, trust_int, force_int)
         return _ROUTE_MAP.get(route_int, RouteDecision.REJECT)
 
     def __del__(self) -> None:
         """Clean up C engine resources."""
-        if hasattr(self, "_lib"):
-            self._lib.policy_cleanup()
+        with suppress(Exception):
+            self.close()
+
+    def close(self) -> None:
+        """Clean up C engine resources once."""
+        if self._closed or self._lib is None:
+            return
+        lib = self._lib
+        if self._redact_initialized:
+            lib.redact_cleanup()
+            self._redact_initialized = False
+        if self._policy_initialized:
+            lib.policy_cleanup()
+            self._policy_initialized = False
+        self._closed = True

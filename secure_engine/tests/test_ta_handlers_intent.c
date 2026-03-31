@@ -17,6 +17,7 @@
 #include <unistd.h>
 
 #define TEST_ACTION_SUMMARY_UTF8_BYTES (MAX_CONFIRMATION_SUMMARY - 1)
+#define TEST_CANONICAL_MATCH_DIGEST "9e8538d1267b3851854aee16f66f72dae2b28cf6500a337c09ced9bb9bbc5d88"
 
 static cJSON *read_json_response(int fd, uint8_t expected_cmd) {
     uint8_t header[TA_HEADER_LEN];
@@ -41,7 +42,9 @@ static void test_evaluate_intent_returns_canonical_material(void) {
         "\"data_labels\":[\"internal_incident_notes\",\"customer_impact\",\"contact_email\"],"
         "\"egress\":{\"channel\":\"public_cloud_model\","
         "\"purpose\":\"draft customer-safe summary\","
-        "\"destination\":\"cloud_llm:qwen3.5:9b\"}}";
+        "\"destination\":\"cloud_llm:qwen3.5:9b\"},"
+        "\"prompt_observation\":{\"data_labels\":[\"contact_email\"],"
+        "\"egress_channel\":\"public_cloud_model\"}}";
     int sockets[2];
     cJSON *response;
     const cJSON *adjudication;
@@ -59,20 +62,26 @@ static void test_evaluate_intent_returns_canonical_material(void) {
            ) == 0);
     assert(strlen(cJSON_GetObjectItemCaseSensitive(response, "action_intent_digest")->valuestring) == TOKEN_HEX_LEN);
     assert(strlen(cJSON_GetObjectItemCaseSensitive(response, "egress_intent_digest")->valuestring) == TOKEN_HEX_LEN);
-    assert(strlen(cJSON_GetObjectItemCaseSensitive(response, "intent_adjudication_digest")->valuestring) == TOKEN_HEX_LEN);
+    assert(strcmp(
+               cJSON_GetObjectItemCaseSensitive(response, "intent_adjudication_digest")->valuestring,
+               TEST_CANONICAL_MATCH_DIGEST
+           ) == 0);
 
     adjudication = cJSON_GetObjectItemCaseSensitive(response, "intent_adjudication");
     assert(adjudication != NULL);
     assert(strcmp(cJSON_GetObjectItemCaseSensitive(adjudication, "action_type")->valuestring, "prepare_external_approval_summary") == 0);
+    assert(strcmp(cJSON_GetObjectItemCaseSensitive(adjudication, "consistency_verdict")->valuestring, "match") == 0);
     assert(strcmp(cJSON_GetObjectItemCaseSensitive(adjudication, "subject")->valuestring, "incident review share package") == 0);
     assert(strcmp(cJSON_GetObjectItemCaseSensitive(adjudication, "egress_channel")->valuestring, "public_cloud_model") == 0);
     assert(strcmp(cJSON_GetObjectItemCaseSensitive(adjudication, "data_sensitivity")->valuestring, "declared") == 0);
     assert(cJSON_GetObjectItemCaseSensitive(adjudication, "data_label_count")->valueint == 3);
     assert(strcmp(cJSON_GetObjectItemCaseSensitive(adjudication, "intent_risk")->valuestring, "sensitive") == 0);
     reason_codes = cJSON_GetObjectItemCaseSensitive(adjudication, "reason_codes");
-    assert(cJSON_GetArraySize(reason_codes) == 2);
+    assert(cJSON_GetArraySize(reason_codes) == 4);
     assert(strcmp(cJSON_GetArrayItem(reason_codes, 0)->valuestring, "non_local_egress") == 0);
     assert(strcmp(cJSON_GetArrayItem(reason_codes, 1)->valuestring, "declared_data_labels") == 0);
+    assert(strcmp(cJSON_GetArrayItem(reason_codes, 2)->valuestring, "observed_contact_email") == 0);
+    assert(strcmp(cJSON_GetArrayItem(reason_codes, 3)->valuestring, "observed_public_cloud_egress") == 0);
 
     cJSON_Delete(response);
     close(sockets[0]);

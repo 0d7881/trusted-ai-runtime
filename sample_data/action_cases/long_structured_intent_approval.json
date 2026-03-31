@@ -35,8 +35,11 @@
     "data_label_count": 3,
     "reason_codes": [
       "non_local_egress",
-      "declared_data_labels"
+      "declared_data_labels",
+      "observed_contact_email",
+      "observed_public_cloud_egress"
     ],
+    "consistency_verdict": "match",
     "intent_risk": "sensitive"
   },
   "expected_execution_binding": {

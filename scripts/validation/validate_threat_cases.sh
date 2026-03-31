@@ -9,7 +9,6 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(dirname "$(dirname "$SCRIPT_DIR")")"
 
 cd "$PROJECT_ROOT"
-CONFIRMATION_AUTH_TOKEN="${CONFIRMATION_AUTH_TOKEN:-${CONFIRMATION_API_AUTH_TOKEN:-trusted-ai-runtime-local}}"
 CASE_FILE="${CASE_FILE:-sample_data/action_cases/canonical_high_risk_action_approval.json}"
 QUIET=false
 ENSURE_RUNTIME=false
@@ -30,6 +29,9 @@ done
 . "$SCRIPT_DIR/runtime_helpers.sh"
 # shellcheck source=scripts/validation/lib/validator_output.sh
 . "$SCRIPT_DIR/lib/validator_output.sh"
+
+CONFIRMATION_API_AUTH_TOKEN="$(validation_confirmation_api_auth_token)"
+export CONFIRMATION_API_AUTH_TOKEN
 
 narrate() {
     validation_narrate "$QUIET" "$1"
@@ -66,7 +68,7 @@ narrate "Step 1: Threat-model negative cases"
 
 PYTHON_ARGS=(
     --base-url "$BASE_URL"
-    --confirmation-auth-token "$CONFIRMATION_AUTH_TOKEN"
+    --confirmation-auth-token "$CONFIRMATION_API_AUTH_TOKEN"
     --case-file "$CASE_FILE"
 )
 if [ "$QUIET" = true ]; then

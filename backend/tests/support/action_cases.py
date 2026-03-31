@@ -6,6 +6,7 @@ from backend.app.core.decision_binding import DecisionBinding
 from backend.app.core.types import EndpointTrustLevel, RiskSource, RouteDecision
 from backend.app.service.action_intent import (
     build_trusted_intent_material,
+    observe_prompt_for_action,
 )
 from backend.app.service.confirmation_material import build_action_summary, build_display_hash
 
@@ -51,7 +52,11 @@ CANONICAL_HIGH_RISK_ACTION_SUMMARY = build_action_summary(
 )
 CANONICAL_HIGH_RISK_ACTION_DISPLAY_HASH = build_display_hash(CANONICAL_HIGH_RISK_ACTION_SUMMARY)
 _CANONICAL_TRUSTED_INTENT_MATERIAL = build_trusted_intent_material(
-    CANONICAL_HIGH_RISK_ACTION_INTENT
+    CANONICAL_HIGH_RISK_ACTION_INTENT,
+    prompt_observation=observe_prompt_for_action(
+        CANONICAL_HIGH_RISK_ACTION_PROMPT,
+        CANONICAL_HIGH_RISK_ACTION_INTENT,
+    ),
 )
 CANONICAL_HIGH_RISK_ACTION_INTENT_ADJUDICATION = (
     _CANONICAL_TRUSTED_INTENT_MATERIAL.intent_adjudication

@@ -2,6 +2,7 @@ PYTHON_BIN := .venv/bin/python3
 PIP_BIN := .venv/bin/pip
 
 .PHONY: install build-ta setup-ta start-ta stop-ta status lint format-check typecheck \
+	lint-imports \
 	test check-code-size check-code-size-incremental check-proof-path \
 	validate-control-plane validate-control-plane-live validate-execution-evidence \
 	validate-shared-buffer-lineage validate-threat-cases check-shell-scripts \
@@ -35,6 +36,9 @@ format-check:
 
 typecheck:
 	$(PYTHON_BIN) -m mypy backend/app ai_engine
+
+lint-imports:
+	./.venv/bin/lint-imports
 
 test:
 	$(PYTHON_BIN) -m pytest -q
@@ -88,8 +92,12 @@ check-security: check
 
 check:
 	$(MAKE) setup-ta
+	$(MAKE) -C secure_engine all
 	$(MAKE) -C secure_engine test
 	$(MAKE) lint
 	$(MAKE) format-check
+	$(MAKE) typecheck
+	$(MAKE) lint-imports
+	$(MAKE) check-proof-path
 	$(MAKE) test
 	$(MAKE) check-code-size

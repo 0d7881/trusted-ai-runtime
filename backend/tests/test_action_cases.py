@@ -10,7 +10,10 @@ from backend.app.core.input_limits import (
     MAX_ACTION_SUBJECT_UTF8_BYTES,
     MAX_EGRESS_PURPOSE_UTF8_BYTES,
 )
-from backend.app.service.action_intent import build_trusted_intent_material
+from backend.app.service.action_intent import (
+    build_trusted_intent_material,
+    observe_prompt_for_action,
+)
 from backend.tests.support.action_cases import (
     CANONICAL_HIGH_RISK_ACTION_INTENT_ADJUDICATION,
 )
@@ -53,6 +56,9 @@ def test_canonical_case_expected_intent_adjudication_matches_runtime_truth() -> 
     assert expected["reason_codes"] == [
         reason.value for reason in CANONICAL_HIGH_RISK_ACTION_INTENT_ADJUDICATION.reason_codes
     ]
+    assert expected["consistency_verdict"] == (
+        CANONICAL_HIGH_RISK_ACTION_INTENT_ADJUDICATION.consistency_verdict.value
+    )
     assert expected["intent_risk"] == (
         CANONICAL_HIGH_RISK_ACTION_INTENT_ADJUDICATION.intent_risk.value
     )
@@ -72,7 +78,10 @@ def test_long_structured_case_expected_intent_adjudication_matches_runtime_truth
         ),
     )
     expected = case["expected_intent_adjudication"]
-    trusted_material = build_trusted_intent_material(action_intent)
+    trusted_material = build_trusted_intent_material(
+        action_intent,
+        prompt_observation=observe_prompt_for_action(case["prompt"], action_intent),
+    )
 
     assert len(action_intent.subject.encode("utf-8")) <= MAX_ACTION_SUBJECT_UTF8_BYTES
     assert len(action_intent.egress.purpose.encode("utf-8")) <= MAX_EGRESS_PURPOSE_UTF8_BYTES
@@ -86,4 +95,7 @@ def test_long_structured_case_expected_intent_adjudication_matches_runtime_truth
     assert expected["reason_codes"] == [
         reason.value for reason in trusted_material.intent_adjudication.reason_codes
     ]
+    assert expected["consistency_verdict"] == (
+        trusted_material.intent_adjudication.consistency_verdict.value
+    )
     assert expected["intent_risk"] == (trusted_material.intent_adjudication.intent_risk.value)

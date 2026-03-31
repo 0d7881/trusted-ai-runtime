@@ -92,7 +92,7 @@ def test_measurement_log_endpoint() -> None:
 
     client = TestClient(app)
     with patch(
-        "backend.app.service.pipeline.get_measurement_log_status",
+        "backend.app.api.routes_health.get_measurement_log_status",
         return_value=mock_result,
     ):
         response = client.get("/api/measurement-log")
@@ -123,7 +123,7 @@ def test_measurement_log_unavailable() -> None:
 
     client = TestClient(app)
     with patch(
-        "backend.app.service.pipeline.get_measurement_log_status",
+        "backend.app.api.routes_health.get_measurement_log_status",
         side_effect=RuntimeError("Measurement log only available with tee engine"),
     ):
         response = client.get("/api/measurement-log")

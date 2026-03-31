@@ -11,7 +11,7 @@ from backend.app.core.config import Settings, get_settings
 from backend.app.core.types import RouteDecision
 from backend.app.llm.ollama_client import LLMServiceError
 from backend.app.service.chat_models import PipelineResult
-from backend.app.service.confirmation_material import ConfirmationInputContractError
+from backend.app.service.confirmation_material_helpers import ConfirmationInputContractError
 from backend.app.service.confirmation_surface import (
     ConfirmationSurface,
     confirmation_required_detail_from_surface,

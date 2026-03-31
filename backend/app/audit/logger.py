@@ -8,9 +8,11 @@ The audit module must NOT import from models, policy, llm, or api layers
 (enforced by import-linter). All fields use primitive types.
 """
 
+import fcntl
 import hashlib
 import json
 import logging
+import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -81,21 +83,16 @@ class AuditLogger:
     def __init__(self, log_path: str) -> None:
         """Initialize the audit logger.
 
-        Creates the parent directory if it does not exist and resumes the
-        hash chain from the last entry in the existing log file.
+        Creates the parent directory if it does not exist.
 
         Args:
             log_path: File path for the JSONL audit log.
         """
         self._log_path = Path(log_path)
         self._log_path.parent.mkdir(parents=True, exist_ok=True)
-        self._prev_hash = self._read_last_hash()
 
-    def _read_last_hash(self) -> str:
+    def _read_last_hash(self, handle) -> str:  # type: ignore[no-untyped-def]
         """Read the last line of the log file and compute its hash.
-
-        This allows a new AuditLogger instance to resume the hash chain
-        from where the previous instance left off.
 
         Returns:
             SHA-256 hash of the last log line, or all-zeros if the file
@@ -103,14 +100,15 @@ class AuditLogger:
         """
         genesis = "0" * 64
         try:
-            if not self._log_path.exists() or self._log_path.stat().st_size == 0:
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() == 0:
                 return genesis
+            handle.seek(0)
             last_line = ""
-            with self._log_path.open("r", encoding="utf-8") as f:
-                for line in f:
-                    stripped = line.rstrip("\n")
-                    if stripped:
-                        last_line = stripped
+            for line in handle:
+                stripped = line.rstrip("\n")
+                if stripped:
+                    last_line = stripped
             if not last_line:
                 return genesis
             return self._compute_line_hash(last_line)
@@ -132,18 +130,22 @@ class AuditLogger:
     async def log_event(self, event: AuditEvent) -> None:
         """Append an audit event to the JSONL log.
 
-        Updates the event's prev_hash with the current chain value,
-        then appends the serialized event and advances the chain.
+        Resolves the previous hash and appends the event under one file lock.
 
         Args:
             event: The audit event to record.
         """
-        event.prev_hash = self._prev_hash
-        line = json.dumps(asdict(event), ensure_ascii=False)
-        self._prev_hash = self._compute_line_hash(line)
-
         try:
-            with self._log_path.open("a", encoding="utf-8") as f:
-                f.write(line + "\n")
+            with self._log_path.open("a+", encoding="utf-8") as handle:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                try:
+                    event.prev_hash = self._read_last_hash(handle)
+                    line = json.dumps(asdict(event), ensure_ascii=False)
+                    handle.seek(0, os.SEEK_END)
+                    handle.write(line + "\n")
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                finally:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
         except OSError:
             logger.exception("Failed to write audit log")

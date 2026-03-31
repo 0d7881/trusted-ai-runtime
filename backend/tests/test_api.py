@@ -83,6 +83,18 @@ _INTENT_BINDING = confirmation.build_intent_binding(
 _INTENT_ADJUDICATION_PAYLOAD = asdict(CANONICAL_HIGH_RISK_ACTION_INTENT_ADJUDICATION)
 
 
+@pytest.fixture(autouse=True)
+def settings_override() -> None:
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        confirmation_api_auth_token=_CONFIRMATION_HEADERS["X-Confirmation-Auth"],
+        enable_confirmation_helper_surfaces=True,
+    )
+    try:
+        yield
+    finally:
+        app.dependency_overrides.pop(get_settings, None)
+
+
 def _long_ascii(segment: str, repeat_count: int) -> str:
     return (segment * repeat_count).strip()
 
@@ -225,11 +237,57 @@ async def test_validation_runtime_endpoint_requires_confirmation_auth(
     assert response.json()["detail"] == "confirmation API auth failed"
 
 
+async def test_validation_runtime_endpoint_returns_503_when_auth_is_not_configured(
+    client: AsyncClient,
+) -> None:
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        enable_confirmation_helper_surfaces=True
+    )
+
+    response = await client.get(
+        "/api/validation/runtime",
+        headers=_CONFIRMATION_HEADERS,
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "confirmation API auth not configured"
+
+
+async def test_validation_runtime_endpoint_returns_503_when_helper_surfaces_disabled(
+    client: AsyncClient,
+) -> None:
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        confirmation_api_auth_token=_CONFIRMATION_HEADERS["X-Confirmation-Auth"]
+    )
+
+    response = await client.get(
+        "/api/validation/runtime",
+        headers=_CONFIRMATION_HEADERS,
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "confirmation helper surfaces are disabled"
+
+
+async def test_validation_runtime_endpoint_rejects_non_loopback_requests() -> None:
+    transport = ASGITransport(app=app, client=("203.0.113.5", 123))
+    async with AsyncClient(transport=transport, base_url="http://test") as remote_client:
+        response = await remote_client.get(
+            "/api/validation/runtime",
+            headers=_CONFIRMATION_HEADERS,
+        )
+
+    assert response.status_code == 403
+    assert (
+        response.json()["detail"] == "confirmation helper endpoints only accept loopback requests"
+    )
+
+
 async def test_validation_runtime_endpoint_returns_protected_probe(
     client: AsyncClient,
 ) -> None:
     with patch(
-        "backend.app.service.pipeline.get_validation_runtime_status",
+        "backend.app.api.routes_health.get_validation_runtime_status",
         return_value={
             "engine": "tee",
             "endpoint_trust_level": "public_cloud",
@@ -267,7 +325,7 @@ async def test_validation_runtime_endpoint_returns_not_ready_blockers(
     client: AsyncClient,
 ) -> None:
     with patch(
-        "backend.app.service.pipeline.get_validation_runtime_status",
+        "backend.app.api.routes_health.get_validation_runtime_status",
         return_value={
             "engine": "tee",
             "endpoint_trust_level": "public_cloud",
@@ -701,7 +759,10 @@ async def test_chat_confirmation_required_returns_428(client: AsyncClient) -> No
 async def test_chat_route_maps_confirmation_input_contract_error_to_422(
     client: AsyncClient,
 ) -> None:
-    settings = Settings(ollama_model='"' * 256)
+    settings = Settings(
+        ollama_model='"' * 256,
+        confirmation_api_auth_token=_CONFIRMATION_HEADERS["X-Confirmation-Auth"],
+    )
     mocked_process_chat = AsyncMock(
         side_effect=ConfirmationInputContractError(
             "model exceeds canonical decision_binding JSON budget of 511 UTF-8 bytes"
@@ -900,18 +961,59 @@ async def test_confirmation_challenge_endpoint(client: AsyncClient) -> None:
     assert data["execution_binding_digest"] == "34" * 32
     assert data["intent_binding"]["action_intent_digest"] == _INTENT_BINDING.action_intent_digest
     assert data["intent_adjudication"]["reason_codes"] == [
-        "non_local_egress",
-        "declared_data_labels",
+        reason.value for reason in CANONICAL_HIGH_RISK_ACTION_INTENT_ADJUDICATION.reason_codes
     ]
+    assert (
+        data["intent_adjudication"]["consistency_verdict"]
+        == CANONICAL_HIGH_RISK_ACTION_INTENT_ADJUDICATION.consistency_verdict.value
+    )
     assert (
         data["intent_adjudication_digest"] == CANONICAL_HIGH_RISK_ACTION_INTENT_ADJUDICATION_DIGEST
     )
 
 
+async def test_confirmation_challenge_endpoint_returns_503_when_auth_is_not_configured(
+    client: AsyncClient,
+) -> None:
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        enable_confirmation_helper_surfaces=True
+    )
+
+    response = await client.post(
+        "/api/confirmation/challenge",
+        json={"prompt": CANONICAL_HIGH_RISK_ACTION_PROMPT},
+        headers=_CONFIRMATION_HEADERS,
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "confirmation API auth not configured"
+
+
+async def test_confirmation_challenge_endpoint_returns_503_when_helper_surfaces_disabled(
+    client: AsyncClient,
+) -> None:
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        confirmation_api_auth_token=_CONFIRMATION_HEADERS["X-Confirmation-Auth"]
+    )
+
+    response = await client.post(
+        "/api/confirmation/challenge",
+        json={"prompt": CANONICAL_HIGH_RISK_ACTION_PROMPT},
+        headers=_CONFIRMATION_HEADERS,
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "confirmation helper surfaces are disabled"
+
+
 async def test_confirmation_challenge_route_maps_confirmation_input_contract_error_to_422(
     client: AsyncClient,
 ) -> None:
-    settings = Settings(ollama_model='"' * 256)
+    settings = Settings(
+        ollama_model='"' * 256,
+        confirmation_api_auth_token=_CONFIRMATION_HEADERS["X-Confirmation-Auth"],
+        enable_confirmation_helper_surfaces=True,
+    )
     app.dependency_overrides[get_settings] = lambda: settings
     try:
         with patch(
@@ -1235,7 +1337,7 @@ async def test_models_endpoint_handles_upstream_failure(client: AsyncClient) -> 
 
 async def test_attestation_endpoint_returns_status(client: AsyncClient) -> None:
     with patch(
-        "backend.app.service.pipeline.get_attestation_status",
+        "backend.app.api.routes_health.get_attestation_status",
         return_value={
             "engine": "tee",
             "attestation_state": "verified",

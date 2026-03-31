@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -278,11 +279,12 @@ def _assert_tampered_approve_rejections(
 
 
 def main() -> int:
+    env_confirmation_auth_token = os.environ.get("CONFIRMATION_API_AUTH_TOKEN") or ""
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
     parser.add_argument(
         "--confirmation-auth-token",
-        default="trusted-ai-runtime-local",
+        default=env_confirmation_auth_token,
     )
     parser.add_argument(
         "--case-file",
@@ -292,6 +294,8 @@ def main() -> int:
     parser.add_argument("--quiet", action="store_true")
     parser.add_argument("--blocked-prompt", default=DEFAULT_BLOCKED_PROMPT)
     args = parser.parse_args()
+    if not args.confirmation_auth_token:
+        parser.error("--confirmation-auth-token is required unless env already provides it")
 
     case = _load_case(args.case_file)
     headers = {"X-Confirmation-Auth": args.confirmation_auth_token}

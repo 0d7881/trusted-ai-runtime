@@ -1,5 +1,17 @@
 #!/usr/bin/env bash
 
+validation_confirmation_api_auth_token() {
+    if [ -n "${CONFIRMATION_API_AUTH_TOKEN:-}" ]; then
+        printf '%s' "$CONFIRMATION_API_AUTH_TOKEN"
+        return 0
+    fi
+    if command -v openssl >/dev/null 2>&1; then
+        openssl rand -hex 16
+        return 0
+    fi
+    od -An -N16 -tx1 /dev/urandom | tr -d ' \n'
+}
+
 validation_http_code() {
     curl -sf -o /dev/null -w '%{http_code}' "${BASE_URL}/health" 2>/dev/null || printf '000'
 }
@@ -10,13 +22,13 @@ validation_backend_healthy() {
 
 validation_runtime_probe_http_code() {
     curl -s -o /dev/null -w '%{http_code}' \
-        -H "X-Confirmation-Auth: ${CONFIRMATION_AUTH_TOKEN}" \
+        -H "X-Confirmation-Auth: ${CONFIRMATION_API_AUTH_TOKEN}" \
         "${BASE_URL}/api/validation/runtime" 2>/dev/null || printf '000'
 }
 
 validation_runtime_probe_json() {
     curl -sf \
-        -H "X-Confirmation-Auth: ${CONFIRMATION_AUTH_TOKEN}" \
+        -H "X-Confirmation-Auth: ${CONFIRMATION_API_AUTH_TOKEN}" \
         "${BASE_URL}/api/validation/runtime" 2>/dev/null || true
 }
 

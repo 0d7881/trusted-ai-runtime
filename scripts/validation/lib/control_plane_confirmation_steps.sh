@@ -13,7 +13,7 @@ control_plane_step_challenge() {
     control_plane_narrate "Step 4: Trusted action challenge"
     challenge_json="$(curl -sf -X POST "${BASE_URL}/api/confirmation/challenge" \
         -H "Content-Type: application/json" \
-        -H "X-Confirmation-Auth: ${CONFIRMATION_AUTH_TOKEN}" \
+        -H "X-Confirmation-Auth: ${CONFIRMATION_API_AUTH_TOKEN}" \
         -d "$(build_challenge_request_payload)")" || challenge_json=""
     if [ -z "$challenge_json" ]; then
         control_plane_fail "Could not get challenge metadata"
@@ -194,7 +194,7 @@ control_plane_step_approval() {
 
     approve_json="$(curl -sf -X POST "${BASE_URL}/api/confirmation/approve" \
         -H "Content-Type: application/json" \
-        -H "X-Confirmation-Auth: ${CONFIRMATION_AUTH_TOKEN}" \
+        -H "X-Confirmation-Auth: ${CONFIRMATION_API_AUTH_TOKEN}" \
         -d "$(build_approval_request_payload)")" || approve_json=""
     if [ -z "$approve_json" ]; then
         control_plane_fail "Could not approve action"

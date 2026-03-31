@@ -1,79 +1,96 @@
-# Security Model
+# 安全边界
 
-## 保护目标
+这个仓库当前保护的是一组很具体的对象：批准动作、runtime state、protected artifacts，以及把这些对象串起来的回放证据。
 
-| 目标 | 说明 |
-|---|---|
-| 高风险动作授权 | 高风险动作进入较弱信任域前需要经过 trusted approval |
-| Confirmation material | `session_id`、`capability`、`action_digest`、`display_hash`、binding digests |
-| Runtime state | measurement、generation、component state、storage witness |
-| Protected artifacts | `risk_encoder.json`、`risk_head.bin` |
-| Shared buffers | register / bind / consume / zeroize / release 生命周期 |
-| Audit evidence | append-only audit chain 和可选 secure-side HMAC |
+## 保护对象
 
-## 攻击者模型
-
-| 角色 | 能力 | 关注点 |
-|---|---|---|
-| 恶意用户 | 构造 prompt、绕过确认、伪造输入 | 越权执行、外泄敏感上下文 |
-| 不可信模型 | 返回不安全输出 | 泄漏、误导、重发敏感内容 |
-| 本地攻击者 | 观察 socket、文件、进程 | replay、替换 artifacts、篡改 runtime state |
-| 重放攻击者 | 复用旧 approval material | 把一次批准挪到另一条请求或旧状态上 |
+- confirmation material：定义这次批准到底绑定了什么。
+- `runtime_binding_hash`：阻止旧 token 跨 runtime state 复用。
+- protected artifacts：把 encoder 和 risk head 的版本信息带进证据面。
+- measurement log：保留 runtime event 的顺序轨迹。
+- audit log：保留请求和回放日志。
 
 ## 信任边界
 
-### TB1: User -> Runtime API
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│                              调用方                                  │
+└───────────────────────────────┬──────────────────────────────────────┘
+                                │
+                                ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│                           FastAPI API                                │
+│                   输入校验 │ helper gate │ 路由入口                  │
+└───────────────────────────────┬──────────────────────────────────────┘
+                                │
+                                ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│                              `mock_ta`                               │
+│       trusted confirmation │ measurement │ protected inference        │
+└───────────────────────────────┬──────────────────────────────────────┘
+                                │
+                                ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│                               Ollama                                 │
+│                        非 trusted model execution                    │
+└───────────────────────────────┬──────────────────────────────────────┘
+                                │
+                                ▼
+┌──────────────────────────────────────────────────────────────────────┐
+│                    output governance + audit log                     │
+└──────────────────────────────────────────────────────────────────────┘
+```
 
-- 输入可能包含 prompt injection、敏感信息、显式 `action_intent`
-- API 负责解析、限长、鉴权和 route orchestration
+这几个边界上的职责是固定的：
 
-### TB2: Normal World -> Secure World Runtime
+- API 层负责 schema 校验、输入预算和 helper-surface gate。
+- `mock_ta` 负责 trusted confirmation、runtime state、measurement、artifact lifecycle，以及 prompt-bound encoder 和 risk head。
+- Ollama 是较弱信任域。只有通过 policy 和 confirmation 的 prompt 才能发过去。
+- 输出返回以后还要过一层 output governance，之后才会回给调用方并写入日志。
 
-- `mock_ta` 处理 classify、redact、attest、confirmation、artifact lifecycle、secure inference
-- 这是 approval binding 和 runtime evidence 的核心边界
+## `action_intent` 一致性检查
 
-### TB3: Runtime -> Untrusted Model
+结构化 `action_intent` 已经进入 trusted approval path。系统还会在 trusted adjudication 之前跑一轮 bounded prompt observation。当前这一步只检查几类高置信信号：
 
-- 只有允许过边界的 prompt 才会发送给模型
-- `public_cloud` 路径下会优先走 minimization 和 trusted approval
+- 邮箱
+- 手机号
+- 公有云模型相关词
+- 外部收件人相关词
+- 外部系统相关词
 
-### TB4: Model Output -> Runtime Governance
+trusted side 会输出 `consistency_verdict`，取值是 `match`、`mismatch` 或 `indeterminate`。
 
-- 模型输出返回后仍要经过 output guard
-- 审计链记录 route、hash 和 evidence metadata
+- `match`：观察结果和声明一致。
+- `mismatch`：观察结果和声明冲突，请求会保持在 confirmation-required path 上。
+- `indeterminate`：没有观察到足够信号。
 
-## 主要防线
+这一步只覆盖有限模式匹配。
 
-| 风险 | 防线 | 可观察证据 |
-|---|---|---|
-| Prompt injection | Secure World classifier 先于模型调用 | `/api/attestation`、validation negative cases |
-| 敏感上下文直出边界 | route decision + redaction | `/api/chat` route、audit metadata |
-| 跳过 trusted approval | challenge / approve / replay | confirmation APIs、`428` path |
-| Token replay | `action_digest`、`display_hash`、runtime binding、intent digests | challenge / approve 响应 |
-| Artifact downgrade | artifact measurement + component state | `/api/attestation`、`/api/components` |
-| Buffer residue | shared-memory lifecycle + zeroize | measurement log、shared-buffer validation |
-| 输出重发敏感值 | output guard | API 输出与 audit metadata |
-| 审计篡改 | hash chain + secure-side HMAC | `logs/audit.jsonl` |
+## 当前控制
 
-## 仓库已经证明的能力
+| 风险 | 当前控制 |
+| --- | --- |
+| 回放旧批准 | `runtime_binding_hash`、digest、generation |
+| 替换 protected artifacts | measurement、attestation、event log |
+| 共享计算路径晚期失败 | execution_binding、validation |
+| helper endpoint 误用 | 默认关闭、loopback、shared token |
+| 输出回流敏感信息 | output governance、redaction |
 
-- 高风险动作可以绑定 live runtime state 再被批准
-- `action_intent` 和 `egress intent` 已经进入 trusted-side evidence
-- protected artifacts 会进入 measurement 和 component view
-- prompt-bound secure inference 可以和 approval evidence 对齐
-- rollback-evident runtime state 依赖 sealed state + verifier witness
+## helper surface
 
-## 剩余风险
+`/api/validation/runtime`、`/api/confirmation/challenge`、`/api/confirmation/approve` 这些 helper surface 在默认 backend 配置里是关闭的。validation 脚本会临时打开它们，并且同时启用：
 
-- 没有硬件隔离，也没有 secure monitor / secure kernel
-- local quote verification 仍是本地 verifier 模型，不是设备级 remote attestation
-- secure inference 仍是窄 risk-head slice，不是通用模型执行环境
-- output guard 不是语义级泄漏分析器
-- 离线训练样本很小，benchmark 结果只说明切片可运行
+- `ENABLE_CONFIRMATION_HELPER_SURFACES=true`
+- `CONFIRMATION_HELPER_LOCALHOST_ONLY=true`
+- `CONFIRMATION_API_AUTH_TOKEN=<token>`
 
-## 演进方向
+## 当前限制
 
-- 把 action / egress intent 继续做深成 trusted-side first-class object
-- 强化 measurement-bound storage semantics
-- 细化 protected artifact lifecycle
-- 把 shared-buffer 和 compute evidence 的关联做得更强
+- trusted side 运行在用户态 simulator 中。
+- attestation 使用本地 verifier material，evidence type 是 `ed25519-local-quote`。
+- sandbox 是可选的 Linux seccomp + namespace 路径，代码按 `x86_64` 架构写，WSL 下默认不启用。
+- classifier、redaction、output governance 仍然是规则层。
+- prompt observation 也是规则层。
+- secure inference 是窄路径，模型结构是 prompt-bound encoder 加小型 MLP risk head。
+- 公开数据集是 curated dataset，当前规模是 `96` 条 train、`32` 条 eval。
+- 审计日志是本地 JSONL hash 链，当前目标是单机验证、回放和排查。

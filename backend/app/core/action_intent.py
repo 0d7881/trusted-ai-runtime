@@ -38,6 +38,21 @@ class IntentDataSensitivity(StrEnum):
     DECLARED = "declared"
 
 
+class PromptObservationLabel(StrEnum):
+    """High-confidence prompt-side signals used for bounded intent checks."""
+
+    CONTACT_EMAIL = "contact_email"
+    PHONE_NUMBER = "phone_number"
+
+
+class IntentConsistencyVerdict(StrEnum):
+    """Trusted-side verdict for prompt-to-intent consistency."""
+
+    INDETERMINATE = "indeterminate"
+    MATCH = "match"
+    MISMATCH = "mismatch"
+
+
 class IntentAdjudicationReason(StrEnum):
     """Stable reason codes emitted by trusted-side intent adjudication."""
 
@@ -45,6 +60,15 @@ class IntentAdjudicationReason(StrEnum):
     EXTERNAL_RECIPIENT = "external_recipient"
     EXTERNAL_SYSTEM = "external_system"
     DECLARED_DATA_LABELS = "declared_data_labels"
+    OBSERVED_CONTACT_EMAIL = "observed_contact_email"
+    OBSERVED_PHONE_NUMBER = "observed_phone_number"
+    OBSERVED_PUBLIC_CLOUD_EGRESS = "observed_public_cloud_egress"
+    OBSERVED_EXTERNAL_RECIPIENT = "observed_external_recipient"
+    OBSERVED_EXTERNAL_SYSTEM = "observed_external_system"
+    MISSING_DECLARED_CONTACT_EMAIL = "missing_declared_contact_email"
+    MISSING_DECLARED_PHONE_NUMBER = "missing_declared_phone_number"
+    MISSING_EGRESS_DECLARATION = "missing_egress_declaration"
+    EGRESS_CHANNEL_MISMATCH = "egress_channel_mismatch"
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +91,14 @@ class ActionIntent:
 
 
 @dataclass(frozen=True, slots=True)
+class PromptObservation:
+    """Bounded prompt-side observations carried into trusted adjudication."""
+
+    data_labels: tuple[PromptObservationLabel, ...] = ()
+    egress_channel: EgressChannel | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class IntentBinding:
     """Request-scoped intent evidence carried across confirmation flows."""
 
@@ -86,6 +118,7 @@ class IntentAdjudication:
     data_sensitivity: IntentDataSensitivity = IntentDataSensitivity.NONE
     data_label_count: int = 0
     reason_codes: tuple[IntentAdjudicationReason, ...] = ()
+    consistency_verdict: IntentConsistencyVerdict = IntentConsistencyVerdict.INDETERMINATE
     intent_risk: RiskLevel = RiskLevel.NORMAL
 
 
@@ -112,6 +145,7 @@ def build_intent_adjudication_digest(adjudication: IntentAdjudication) -> str:
         "data_sensitivity": adjudication.data_sensitivity.value,
         "data_label_count": adjudication.data_label_count,
         "reason_codes": [reason.value for reason in adjudication.reason_codes],
+        "consistency_verdict": adjudication.consistency_verdict.value,
         "intent_risk": adjudication.intent_risk.value,
     }
     return hashlib.sha256(_canonical_json(payload).encode("utf-8")).hexdigest()

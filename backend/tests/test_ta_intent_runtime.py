@@ -33,6 +33,7 @@ class FakeTAClient:
                 "non_local_egress",
                 "declared_data_labels",
             ],
+            "consistency_verdict": "indeterminate",
             "intent_risk": "sensitive",
         }
         return {
@@ -90,6 +91,7 @@ def test_evaluate_action_intent_serializes_request_and_parses_response() -> None
         "non_local_egress",
         "declared_data_labels",
     ]
+    assert material.intent_adjudication.consistency_verdict.value == "indeterminate"
     assert material.intent_adjudication.intent_risk.value == "sensitive"
     assert material.intent_adjudication_digest == build_intent_adjudication_digest(
         material.intent_adjudication

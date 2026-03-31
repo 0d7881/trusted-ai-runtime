@@ -398,7 +398,14 @@ def test_get_validation_runtime_status_reports_config_blockers(monkeypatch) -> N
         lambda settings: _FakeEngine(),
     )
 
-    data = runtime_status.get_validation_runtime_status(Settings())
+    data = runtime_status.get_validation_runtime_status(
+        Settings(
+            policy_engine="python",
+            endpoint_trust_level=EndpointTrustLevel.LOCAL,
+            require_trusted_confirmation=False,
+            enable_secure_inference_classifier=False,
+        )
+    )
 
     assert data["canonical_validation_ready"] is False
     assert "policy_engine must be tee" in data["canonical_validation_blockers"]
